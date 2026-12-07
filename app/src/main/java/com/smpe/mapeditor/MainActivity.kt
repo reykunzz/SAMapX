@@ -590,6 +590,7 @@ fun App(themeName: String = "blue", onThemeChange: (String) -> Unit = {}, vm: Ed
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
     var browsing by remember { mutableStateOf(false) }
+    var objTools by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     BackHandler(enabled = vm.entries.isNotEmpty() && vm.dirty) { showExitConfirm = true }
     val prefs = remember { ctx.getSharedPreferences("smpe", Context.MODE_PRIVATE) }
@@ -740,7 +741,8 @@ fun App(themeName: String = "blue", onThemeChange: (String) -> Unit = {}, vm: Ed
                     onBrowse = { browsing = true },
                     onCheckUpdate = { manualCheck() },
                     themeName = themeName,
-                    onThemeChange = onThemeChange
+                    onThemeChange = onThemeChange,
+                    onObjTools = { objTools = true }
                 )
                 tab == 0 -> ListView(vm)
                 tab == 1 -> {
@@ -771,6 +773,7 @@ fun App(themeName: String = "blue", onThemeChange: (String) -> Unit = {}, vm: Ed
                 TextButton(onClick = { draftFile.delete(); draftMeta.delete(); hasDraft = false }) { Text("Buang") }
             }
         )
+        if (objTools) ObjToolsScreen(vm.game) { objTools = false }
         if (browsing) Dialog(onDismissRequest = { browsing = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val t = prefs.getString("tree", null)
@@ -809,7 +812,8 @@ fun Empty(
     onBrowse: () -> Unit,
     onCheckUpdate: () -> Unit,
     themeName: String,
-    onThemeChange: (String) -> Unit
+    onThemeChange: (String) -> Unit,
+    onObjTools: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     var showGuide by remember { mutableStateOf(false) }
@@ -821,7 +825,8 @@ fun Empty(
         onGuide = { showGuide = true },
         onChangelog = { showChangelog = true },
         onCheckUpdate = onCheckUpdate,
-        onTheme = { showThemePicker = true }
+        onTheme = { showThemePicker = true },
+        onObjTools = onObjTools
     )
     Box(
         Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1342,6 +1347,7 @@ private val guideSteps = listOf(
 )
 
 private val changelogItems = listOf(
+    "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL, dengan pratinjau 3D dan cek ID.",
     "Editor IPL dengan tampilan 3D dan inspector.",
     "Tambah model dari gta3.img ke IDE, lalu taruh objek di IPL.",
     "Pilih banyak objek, grid, kunci objek, dan tampilan atas.",
@@ -1502,7 +1508,7 @@ fun UpdateDialog(ctx: Context, rel: UpdateChecker.Release, onClose: () -> Unit) 
 
 /** Sidebar kiri ala aplikasi desktop: menu utama dengan gaya kaca biru. */
 @Composable
-fun HomeSidebar(onGuide: () -> Unit, onChangelog: () -> Unit, onCheckUpdate: () -> Unit, onTheme: () -> Unit) {
+fun HomeSidebar(onGuide: () -> Unit, onChangelog: () -> Unit, onCheckUpdate: () -> Unit, onTheme: () -> Unit, onObjTools: () -> Unit = {}) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
@@ -1518,6 +1524,7 @@ fun HomeSidebar(onGuide: () -> Unit, onChangelog: () -> Unit, onCheckUpdate: () 
         Text("San Editor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black,
             color = cs.onSurface, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 10.dp))
         SideItem(I18n.t("Beranda"), selected = true) { }
+        SideItem("Object Tools") { onObjTools() }
         SideItem(I18n.t("Panduan")) { onGuide() }
         SideItem(I18n.t("Changelog")) { onChangelog() }
         SideItem(I18n.t("Cek update")) { onCheckUpdate() }
