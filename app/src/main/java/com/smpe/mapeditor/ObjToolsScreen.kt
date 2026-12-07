@@ -76,6 +76,8 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
     var objText by remember { mutableStateOf<String?>(null) }
     var mtlName by remember { mutableStateOf("") }
     var mtlText by remember { mutableStateOf<String?>(null) }
+    var embedTex by remember { mutableStateOf<Map<String, ByteArray>>(emptyMap()) }
+    var glbLoaded by remember { mutableStateOf(false) }
     var texUris by remember { mutableStateOf<List<Pair<String, Uri>>>(emptyList()) }
     var modelName by remember { mutableStateOf("") }
     var idText by remember { mutableStateOf("") }
@@ -103,10 +105,12 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
             status = I18n.t("Membangun pratinjau 3D...")
             val opts = BuildOpts("objtoolprev", 0, yUp, scaleText.toFloatOrNull() ?: 1f, makeTxd, false)
             val textures = texUris
+            val embedded = embedTex
             val mtl = mtlText
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    val map = textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k, whiteKey) }.associateBy { it.name }
+                    val map = (textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k, whiteKey) } +
+                        embedded.mapNotNull { (k, b) -> decodeTexBytes(k, b, whiteKey) }).associateBy { it.name }
                     val r = ObjBuilder.build(text, mtl, map, opts)
                     check(g.importModel("objtoolprev", r.dff, r.txd)) { I18n.t("DFF tidak terbaca oleh parser") }
                     g.loadModel("objtoolprev") ?: error(I18n.t("Model tidak termuat"))
@@ -144,15 +148,40 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
 
     val pickObj = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
         if (u != null) scope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching { ctx.contentResolver.openInputStream(u)?.bufferedReader()?.use { it.readText() } }.getOrNull()
-            }
-            if (text == null) status = I18n.t("Gagal membaca file OBJ.")
-            else {
-                objText = text
-                objName = nameOf(ctx, u)
-                if (modelName.isBlank()) modelName = cleanName(objName.substringBeforeLast('.'))
-                status = I18n.t("OBJ dibaca") + ": " + objName
+            val name = nameOf(ctx, u)
+            if (name.lowercase().endsWith(".glb")) {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } ?: error("file tidak bisa dibuka")
+                        GlbConverter.convert(bytes)
+                    }
+                }
+                res.fold(
+                    onSuccess = { r ->
+                        objText = r.objText
+                        mtlText = r.mtlText
+                        mtlName = I18n.t("dari GLB")
+                        embedTex = r.images
+                        glbLoaded = true
+                        objName = name
+                        if (modelName.isBlank()) modelName = cleanName(name.substringBeforeLast('.'))
+                        status = (listOf(I18n.t("GLB dibaca") + ": " + name) + r.log).joinToString("\n")
+                    },
+                    onFailure = { e -> status = I18n.t("Gagal membaca file GLB") + ": " + (e.message ?: e.javaClass.simpleName) }
+                )
+            } else {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching { ctx.contentResolver.openInputStream(u)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+                }
+                if (text == null) status = I18n.t("Gagal membaca file OBJ.")
+                else {
+                    objText = text
+                    if (glbLoaded) { mtlText = null; mtlName = ""; glbLoaded = false }
+                    embedTex = emptyMap()
+                    objName = name
+                    if (modelName.isBlank()) modelName = cleanName(objName.substringBeforeLast('.'))
+                    status = I18n.t("OBJ dibaca") + ": " + objName
+                }
             }
         }
     }
@@ -188,10 +217,12 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
             val scale = scaleText.toFloatOrNull() ?: 1f
             val opts = BuildOpts(name, id, yUp, scale, makeTxd, makeCol)
             val textures = texUris
+            val embedded = embedTex
             val mtl = mtlText
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val map = textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k, whiteKey) }.associateBy { it.name }
+                    val map = (textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k, whiteKey) } +
+                        embedded.mapNotNull { (k, b) -> decodeTexBytes(k, b, whiteKey) }).associateBy { it.name }
                     val r = ObjBuilder.build(text, mtl, map, opts)
                     val written = writeOut(ctx, tree, name, r)
                     Pair(r, written)
@@ -273,9 +304,9 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
 
                 Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(I18n.t("1. OBJ model (wajib)"), fontWeight = FontWeight.SemiBold)
+                        Text(I18n.t("1. Model OBJ atau GLB (wajib)"), fontWeight = FontWeight.SemiBold)
                         OutlinedButton(onClick = { pickObj.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(14.dp)) {
-                            Text(if (objName.isEmpty()) I18n.t("Pilih file .obj") else objName)
+                            Text(if (objName.isEmpty()) I18n.t("Pilih file .obj / .glb") else objName)
                         }
                         Text(I18n.t("2. MTL file (opsional)"), fontWeight = FontWeight.SemiBold)
                         OutlinedButton(onClick = { pickMtl.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(14.dp)) {
@@ -497,6 +528,17 @@ private fun cleanName(s: String): String =
 /** Decode gambar, skala ke power of 2 (maks 512), lalu ubah ke BGRA. */
 private fun decodeTex(ctx: Context, u: Uri, key: String, whiteKey: Int? = null): TexImg? {
     val src = ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it) } ?: return null
+    return texFromBitmap(src, key, whiteKey)
+}
+
+/** Decode gambar dari byte (texture tertanam di GLB). */
+private fun decodeTexBytes(key: String, bytes: ByteArray, whiteKey: Int? = null): TexImg? {
+    val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    return texFromBitmap(src, key, whiteKey)
+}
+
+/** Skala ke power of 2 (maks 512), lalu ubah ke BGRA. Alpha 0 jika opsi putih transparan aktif. */
+private fun texFromBitmap(src: Bitmap, key: String, whiteKey: Int?): TexImg {
     val w = pow2(minOf(src.width, 512))
     val h = pow2(minOf(src.height, 512))
     val bmp: Bitmap = if (w == src.width && h == src.height) src else Bitmap.createScaledBitmap(src, w, h, true)
@@ -505,16 +547,16 @@ private fun decodeTex(ctx: Context, u: Uri, key: String, whiteKey: Int? = null):
     val out = ByteArray(w * h * 4)
     for (i in argb.indices) {
         val c = argb[i]
-        out[i * 4] = c.toByte()
-        out[i * 4 + 1] = (c shr 8).toByte()
-        out[i * 4 + 2] = (c shr 16).toByte()
         var a = (c ushr 24) and 0xFF
         if (whiteKey != null) {
             val r = (c shr 16) and 0xFF
             val g = (c shr 8) and 0xFF
-            val b = c and 0xFF
-            if (r >= whiteKey && g >= whiteKey && b >= whiteKey) a = 0
+            val bl = c and 0xFF
+            if (r >= whiteKey && g >= whiteKey && bl >= whiteKey) a = 0
         }
+        out[i * 4] = c.toByte()
+        out[i * 4 + 1] = (c shr 8).toByte()
+        out[i * 4 + 2] = (c shr 16).toByte()
         out[i * 4 + 3] = a.toByte()
     }
     return TexImg(key, w, h, out)

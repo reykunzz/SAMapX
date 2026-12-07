@@ -235,6 +235,11 @@ object I18n {
         "Model tidak termuat" to "Model failed to load",
         "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL, dengan pratinjau 3D dan cek ID." to "Object Tools: convert OBJ + textures to DFF, TXD and COL, with 3D preview and ID check.",
         "Putih jadi transparan (untuk lubang dan celah)" to "Make white transparent (for holes and gaps)",
-        "Ambang putih (0-255, default 245)" to "White threshold (0-255, default 245)"
+        "Ambang putih (0-255, default 245)" to "White threshold (0-255, default 245)",
+        "1. Model OBJ atau GLB (wajib)" to "1. OBJ or GLB model (required)",
+        "Pilih file .obj / .glb" to "Choose .obj / .glb file",
+        "GLB dibaca" to "GLB loaded",
+        "Gagal membaca file GLB" to "Failed to read GLB file",
+        "dari GLB" to "from GLB"
     )
 }
