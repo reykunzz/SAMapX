@@ -233,6 +233,8 @@ object I18n {
         "Buka folder GTA SA dulu untuk pratinjau 3D." to "Open the GTA SA folder first for the 3D preview.",
         "DFF tidak terbaca oleh parser" to "DFF could not be read by the parser",
         "Model tidak termuat" to "Model failed to load",
-        "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL, dengan pratinjau 3D dan cek ID." to "Object Tools: convert OBJ + textures to DFF, TXD and COL, with 3D preview and ID check."
+        "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL, dengan pratinjau 3D dan cek ID." to "Object Tools: convert OBJ + textures to DFF, TXD and COL, with 3D preview and ID check.",
+        "Putih jadi transparan (untuk lubang dan celah)" to "Make white transparent (for holes and gaps)",
+        "Ambang putih (0-255, default 245)" to "White threshold (0-255, default 245)"
     )
 }

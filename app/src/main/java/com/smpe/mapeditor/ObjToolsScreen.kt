@@ -83,6 +83,9 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
     var yUp by remember { mutableStateOf(true) }
     var makeTxd by remember { mutableStateOf(true) }
     var makeCol by remember { mutableStateOf(true) }
+    var whiteAlpha by remember { mutableStateOf(false) }
+    var whiteThr by remember { mutableStateOf("245") }
+    val whiteKey: Int? = if (whiteAlpha) (whiteThr.toIntOrNull() ?: 245).coerceIn(1, 255) else null
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var gl3d by remember { mutableStateOf<GlScene?>(null) }
@@ -103,7 +106,7 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
             val mtl = mtlText
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    val map = textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k) }.associateBy { it.name }
+                    val map = textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k, whiteKey) }.associateBy { it.name }
                     val r = ObjBuilder.build(text, mtl, map, opts)
                     check(g.importModel("objtoolprev", r.dff, r.txd)) { I18n.t("DFF tidak terbaca oleh parser") }
                     g.loadModel("objtoolprev") ?: error(I18n.t("Model tidak termuat"))
@@ -188,7 +191,7 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
             val mtl = mtlText
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val map = textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k) }.associateBy { it.name }
+                    val map = textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k, whiteKey) }.associateBy { it.name }
                     val r = ObjBuilder.build(text, mtl, map, opts)
                     val written = writeOut(ctx, tree, name, r)
                     Pair(r, written)
@@ -311,6 +314,12 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
                         OptionRow(yUp, { yUp = it }, I18n.t("OBJ dari Blender (Y-up) → GTA (Z-up)"))
                         OptionRow(makeTxd, { makeTxd = it }, I18n.t("Buat file TXD"))
                         OptionRow(makeCol, { makeCol = it }, I18n.t("Buat file COL (collision)"))
+                        OptionRow(whiteAlpha, { whiteAlpha = it }, I18n.t("Putih jadi transparan (untuk lubang dan celah)"))
+                        if (whiteAlpha) OutlinedTextField(
+                            value = whiteThr, onValueChange = { whiteThr = it.filter { c -> c.isDigit() }.take(3) },
+                            label = { Text(I18n.t("Ambang putih (0-255, default 245)")) },
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -486,7 +495,7 @@ private fun cleanName(s: String): String =
     s.trim().lowercase().replace(Regex("[^a-z0-9_]"), "_").take(22)
 
 /** Decode gambar, skala ke power of 2 (maks 512), lalu ubah ke BGRA. */
-private fun decodeTex(ctx: Context, u: Uri, key: String): TexImg? {
+private fun decodeTex(ctx: Context, u: Uri, key: String, whiteKey: Int? = null): TexImg? {
     val src = ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it) } ?: return null
     val w = pow2(minOf(src.width, 512))
     val h = pow2(minOf(src.height, 512))
@@ -499,7 +508,14 @@ private fun decodeTex(ctx: Context, u: Uri, key: String): TexImg? {
         out[i * 4] = c.toByte()
         out[i * 4 + 1] = (c shr 8).toByte()
         out[i * 4 + 2] = (c shr 16).toByte()
-        out[i * 4 + 3] = (c ushr 24).toByte()
+        var a = (c ushr 24) and 0xFF
+        if (whiteKey != null) {
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            if (r >= whiteKey && g >= whiteKey && b >= whiteKey) a = 0
+        }
+        out[i * 4 + 3] = a.toByte()
     }
     return TexImg(key, w, h, out)
 }
