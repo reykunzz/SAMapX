@@ -554,6 +554,7 @@ fun App(vm: EditorVM = viewModel()) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
     var browsing by remember { mutableStateOf(false) }
+    var objTools by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     BackHandler(enabled = vm.entries.isNotEmpty() && vm.dirty) { showExitConfirm = true }
     val prefs = remember { ctx.getSharedPreferences("smpe", Context.MODE_PRIVATE) }
@@ -683,7 +684,8 @@ fun App(vm: EditorVM = viewModel()) {
                     onRecent = { r -> openUri(Uri.parse(r.uri)) },
                     onClearRecents = { recents.clear(); saveRecents() },
                     onNew = { vm.newFile(); tab = 0 },
-                    onBrowse = { browsing = true }
+                    onBrowse = { browsing = true },
+                    onObjTools = { objTools = true }
                 )
                 tab == 0 -> ListView(vm)
                 tab == 1 -> {
@@ -714,6 +716,7 @@ fun App(vm: EditorVM = viewModel()) {
                 TextButton(onClick = { draftFile.delete(); draftMeta.delete(); hasDraft = false }) { Text("Buang") }
             }
         )
+        if (objTools) ObjToolsScreen { objTools = false }
         if (browsing) Dialog(onDismissRequest = { browsing = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val t = prefs.getString("tree", null)
@@ -748,7 +751,8 @@ fun Empty(
     onRecent: (Recent) -> Unit,
     onClearRecents: () -> Unit,
     onNew: () -> Unit,
-    onBrowse: () -> Unit
+    onBrowse: () -> Unit,
+    onObjTools: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     Box(
@@ -843,6 +847,15 @@ fun Empty(
                 }
             }
 
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(I18n.t("Object Tools"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(I18n.t("Ubah model OBJ + texture menjadi DFF, TXD, dan COL."),
+                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    Button(onClick = onObjTools, shape = RoundedCornerShape(14.dp)) { Text(I18n.t("Buka Object Tools")) }
+                }
+            }
             if (recents.isEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -1259,6 +1272,7 @@ private val guideSteps = listOf(
 )
 
 private val changelogItems = listOf(
+    "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL.",
     "Editor IPL dengan tampilan 3D dan inspector.",
     "Tambah model dari gta3.img ke IDE, lalu taruh objek di IPL.",
     "Pilih banyak objek, grid, kunci objek, dan tampilan atas.",

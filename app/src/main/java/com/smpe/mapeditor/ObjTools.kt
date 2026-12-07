@@ -1,0 +1,436 @@
+package com.smpe.mapeditor
+
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/*
+ * Object Tools: OBJ + MTL + texture -> DFF, TXD, COL untuk GTA San Andreas.
+ * Layout biner mengikuti parser yang sudah ada di Rw.kt (DFF/TXD) dan
+ * gtaLib/col.py DragonFF (COL2). Setiap writer sudah diuji round-trip
+ * dengan parser DragonFF.
+ */
+
+/** Nama texture yang aman untuk DFF/TXD: huruf kecil, angka, underscore, maks 31 karakter. */
+fun texKey(s: String): String = s.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(31)
+
+/** Satu kelompok triangle per material dari OBJ. */
+class ObjSub(val mat: String) {
+    val pos = ArrayList<FloatArray>()
+    val nrm = ArrayList<FloatArray>()
+    val uv = ArrayList<FloatArray>()
+    val tris = ArrayList<IntArray>()
+    val vmap = HashMap<String, Int>()
+    /** Nama texture (basename lowercase tanpa ekstensi), null jika tidak ada. */
+    var tex: String? = null
+}
+
+/** Texture siap tulis: BGRA 8-bit, lebar dan tinggi power of 2. */
+class TexImg(val name: String, val w: Int, val h: Int, val bgra: ByteArray)
+
+class BuildOpts(
+    val name: String,
+    val modelId: Int,
+    val yUpToZUp: Boolean,
+    val scale: Float,
+    val makeTxd: Boolean,
+    val makeCol: Boolean
+)
+
+class BuildResult(val dff: ByteArray, val txd: ByteArray?, val col: ByteArray?, val log: List<String>)
+
+object ObjParser {
+
+    /** MTL -> (nama material -> basename file map_Kd, atau null). */
+    fun parseMtl(text: String): Map<String, String?> {
+        val out = HashMap<String, String?>()
+        var cur: String? = null
+        for (raw in text.lineSequence()) {
+            val p = raw.trim().split(Regex("\\s+"))
+            if (p.isEmpty() || p[0].isEmpty() || p[0].startsWith("#")) continue
+            when (p[0]) {
+                "newmtl" -> { cur = p.getOrNull(1); if (cur != null) out[cur] = null }
+                "map_Kd" -> if (cur != null) out[cur] = p.last().replace('\\', '/').substringAfterLast('/')
+            }
+        }
+        return out
+    }
+
+    /** OBJ -> daftar submesh (satu per usemtl). Face dipecah menjadi triangle (fan). */
+    fun parse(text: String): List<ObjSub> {
+        val v = ArrayList<FloatArray>()
+        val vt = ArrayList<FloatArray>()
+        val vn = ArrayList<FloatArray>()
+        val subs = LinkedHashMap<String, ObjSub>()
+        var cur = subs.getOrPut("default") { ObjSub("default") }
+
+        for (raw in text.lineSequence()) {
+            val p = raw.trim().split(Regex("\\s+"))
+            if (p.isEmpty() || p[0].isEmpty() || p[0].startsWith("#")) continue
+            when (p[0]) {
+                "v" -> v.add(floatArrayOf(p[1].toFloat(), p[2].toFloat(), p[3].toFloat()))
+                "vt" -> vt.add(floatArrayOf(p[1].toFloat(), p.getOrNull(2)?.toFloat() ?: 0f))
+                "vn" -> vn.add(floatArrayOf(p[1].toFloat(), p[2].toFloat(), p[3].toFloat()))
+                "usemtl" -> {
+                    val n = p.getOrNull(1) ?: "default"
+                    cur = subs.getOrPut(n) { ObjSub(n) }
+                }
+                "f" -> {
+                    val refs = ArrayList<IntArray>()
+                    for (tok in p.drop(1)) {
+                        val parts = tok.split("/")
+                        refs.add(
+                            intArrayOf(
+                                resolve(parts[0], v.size),
+                                if (parts.size > 1 && parts[1].isNotEmpty()) resolve(parts[1], vt.size) else -1,
+                                if (parts.size > 2 && parts[2].isNotEmpty()) resolve(parts[2], vn.size) else -1
+                            )
+                        )
+                    }
+                    for (i in 1 until refs.size - 1) {
+                        val tri = IntArray(3)
+                        val corners = arrayOf(refs[0], refs[i], refs[i + 1])
+                        for (k in 0..2) {
+                            val r = corners[k]
+                            val key = "${r[0]}/${r[1]}/${r[2]}"
+                            val existing = cur.vmap[key]
+                            tri[k] = if (existing != null) existing else {
+                                val idx = cur.pos.size
+                                cur.vmap[key] = idx
+                                cur.pos.add(v[r[0]])
+                                cur.uv.add(if (r[1] >= 0) vt[r[1]] else floatArrayOf(0f, 0f))
+                                cur.nrm.add(if (r[2] >= 0) vn[r[2]] else floatArrayOf(0f, 0f, 1f))
+                                idx
+                            }
+                        }
+                        cur.tris.add(tri)
+                    }
+                }
+            }
+        }
+        return subs.values.filter { it.tris.isNotEmpty() }
+    }
+
+    /** Indeks OBJ 1-based (atau negatif relatif) -> 0-based. */
+    private fun resolve(s: String, count: Int): Int {
+        val i = s.toInt()
+        return if (i > 0) i - 1 else count + i
+    }
+}
+
+/** Helper biner RenderWare, little endian. */
+internal object Bin {
+    const val LIB = 0x1803FFFF
+
+    fun buf(n: Int): ByteBuffer = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+
+    fun chunk(type: Int, data: ByteArray): ByteArray {
+        val b = buf(12 + data.size)
+        b.putInt(type).putInt(data.size).putInt(LIB).put(data)
+        return b.array()
+    }
+
+    fun ext(): ByteArray = chunk(0x03, ByteArray(0))
+
+    /** String null-terminated, dipad ke kelipatan 4. */
+    fun nullPadded(s: String): ByteArray {
+        val raw = s.toByteArray(Charsets.US_ASCII)
+        val padded = (raw.size + 1 + 3) / 4 * 4
+        val b = ByteArray(padded)
+        System.arraycopy(raw, 0, b, 0, raw.size)
+        return b
+    }
+
+    fun strChunk(s: String): ByteArray = chunk(0x02, nullPadded(s))
+
+    /** Field tetap N byte (dipotong / diisi nol). */
+    fun fixed(s: String, n: Int): ByteArray {
+        val raw = s.toByteArray(Charsets.US_ASCII)
+        val b = ByteArray(n)
+        System.arraycopy(raw, 0, b, 0, min(raw.size, n - 1))
+        return b
+    }
+
+    fun cat(parts: List<ByteArray>): ByteArray {
+        val o = ByteArrayOutputStream()
+        for (p in parts) o.write(p)
+        return o.toByteArray()
+    }
+
+    fun cat(vararg parts: ByteArray): ByteArray = cat(parts.toList())
+}
+
+object DffWriter {
+
+    /** Satu Clump: satu frame (identitas), satu Geometry + Atomic per submesh. */
+    fun build(subs: List<ObjSub>, name: String): ByteArray {
+        val fb = Bin.buf(4 + 56)
+        fb.putInt(1)
+        for (f in floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)) fb.putFloat(f)
+        fb.putFloat(0f).putFloat(0f).putFloat(0f)
+        fb.putInt(-1).putInt(0)
+        val frameName = Bin.chunk(0x253F2FE, Bin.nullPadded(name))
+        val frameList = Bin.chunk(
+            0x0E,
+            Bin.cat(Bin.chunk(0x01, fb.array()), Bin.chunk(0x03, frameName))
+        )
+
+        val geos = subs.map { Bin.chunk(0x0F, geometryBody(it)) }
+        val geoList = Bin.chunk(
+            0x1A,
+            Bin.cat(Bin.chunk(0x01, Bin.buf(4).putInt(geos.size).array()), Bin.cat(geos))
+        )
+
+        val atomics = subs.indices.map { i ->
+            val s = Bin.buf(16).putInt(0).putInt(i).putInt(5).putInt(0).array()
+            Bin.chunk(0x14, Bin.cat(Bin.chunk(0x01, s), Bin.ext()))
+        }
+
+        val clumpStruct = Bin.buf(12).putInt(subs.size).putInt(0).putInt(0).array()
+        val parts = ArrayList<ByteArray>()
+        parts.add(Bin.chunk(0x01, clumpStruct))
+        parts.add(frameList)
+        parts.add(geoList)
+        parts.addAll(atomics)
+        parts.add(Bin.ext())
+        return Bin.chunk(0x10, Bin.cat(parts))
+    }
+
+    private fun geometryBody(s: ObjSub): ByteArray {
+        val nv = s.pos.size
+        val nt = s.tris.size
+        // flags: positions | textured | normals | 1 set UV (di byte atas)
+        val flags = 0x02 or 0x04 or 0x10 or (1 shl 16)
+        val size = 16 + nv * 8 + nt * 8 + 16 + 8 + nv * 12 + nv * 12
+        val b = Bin.buf(size)
+        b.putInt(flags).putInt(nt).putInt(nv).putInt(1)
+
+        // UV: V dibalik (OBJ atas-bawah, RenderWare bawah-atas)
+        for (i in 0 until nv) {
+            b.putFloat(s.uv[i][0])
+            b.putFloat(1f - s.uv[i][1])
+        }
+        // Triangle: {v2, v1, material, v3}
+        for (t in s.tris) {
+            b.putShort(t[1].toShort())
+            b.putShort(t[0].toShort())
+            b.putShort(0)
+            b.putShort(t[2].toShort())
+        }
+        // Bounding sphere
+        val mn = FloatArray(3) { Float.MAX_VALUE }
+        val mx = FloatArray(3) { -Float.MAX_VALUE }
+        for (p in s.pos) for (k in 0..2) {
+            mn[k] = min(mn[k], p[k])
+            mx[k] = max(mx[k], p[k])
+        }
+        val c = FloatArray(3) { (mn[it] + mx[it]) / 2f }
+        var r = 0f
+        for (p in s.pos) r = max(r, dist(p, c))
+        b.putFloat(c[0]).putFloat(c[1]).putFloat(c[2]).putFloat(r)
+        // hasVertices, hasNormals
+        b.putInt(1).putInt(1)
+        for (p in s.pos) b.putFloat(p[0]).putFloat(p[1]).putFloat(p[2])
+        for (n in s.nrm) b.putFloat(n[0]).putFloat(n[1]).putFloat(n[2])
+
+        // Material list (satu material per geometry)
+        val tex = s.tex
+        val matStruct = Bin.buf(28)
+            .putInt(0)
+            .put(255.toByte()).put(255.toByte()).put(255.toByte()).put(255.toByte())
+            .putInt(0)
+            .putInt(if (tex != null) 1 else 0)
+            .putFloat(1f).putFloat(0f).putFloat(1f)
+            .array()
+        val matParts = ArrayList<ByteArray>()
+        matParts.add(Bin.chunk(0x01, matStruct))
+        if (tex != null) {
+            val texStruct = Bin.chunk(0x01, byteArrayOf(2, 1, 0, 0))
+            matParts.add(Bin.chunk(0x06, Bin.cat(texStruct, Bin.strChunk(tex), Bin.ext())))
+        }
+        matParts.add(Bin.ext())
+        val matListStruct = Bin.chunk(0x01, Bin.buf(8).putInt(1).putInt(-1).array())
+        val matList = Bin.chunk(0x08, Bin.cat(matListStruct, Bin.chunk(0x07, Bin.cat(matParts))))
+
+        return Bin.cat(Bin.chunk(0x01, b.array()), matList, Bin.ext())
+    }
+
+    private fun dist(p: FloatArray, c: FloatArray): Float {
+        val dx = p[0] - c[0]; val dy = p[1] - c[1]; val dz = p[2] - c[2]
+        return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+}
+
+object TxdWriter {
+
+    /** Dictionary TXD D3D9, format A8R8G8B8 tanpa mipmap. */
+    fun build(textures: List<TexImg>): ByteArray {
+        val natives = textures.map { t ->
+            val st = Bin.buf(88 + 4 + t.bgra.size)
+            st.putInt(9)                 // platform D3D9
+            st.putInt(0x1102)            // filter / addressing
+            st.put(Bin.fixed(t.name, 32))
+            st.put(ByteArray(32))        // mask
+            st.putInt(0x0500)            // raster format: 8888
+            st.putInt(21)                // D3DFMT_A8R8G8B8
+            st.putShort(t.w.toShort())
+            st.putShort(t.h.toShort())
+            st.put(32.toByte())          // depth
+            st.put(1.toByte())           // jumlah level mipmap
+            st.put(4.toByte())           // raster type
+            st.put(0.toByte())           // flags
+            st.putInt(t.bgra.size)       // ukuran level 0
+            st.put(t.bgra)
+            Bin.chunk(0x15, Bin.cat(Bin.chunk(0x01, st.array()), Bin.ext()))
+        }
+        val header = Bin.chunk(0x01, Bin.buf(4).putShort(textures.size.toShort()).putShort(0).array())
+        return Bin.chunk(0x16, Bin.cat(listOf(header) + natives + listOf(Bin.ext())))
+    }
+}
+
+object ColWriter {
+    private const val HEADER_END = 108   // 32 (header model) + 40 (bounds) + 36 (header COL2)
+
+    /**
+     * COL2 untuk satu model: bounds, satu box pembungkus (opsional), dan mesh face.
+     * Setiap block diawali uint32 jumlah item; offset header menunjuk ke jumlah itu.
+     */
+    fun build(name: String, id: Int, pos: List<FloatArray>, tris: List<IntArray>, withBox: Boolean): ByteArray {
+        val mn = FloatArray(3) { Float.MAX_VALUE }
+        val mx = FloatArray(3) { -Float.MAX_VALUE }
+        for (p in pos) for (k in 0..2) {
+            mn[k] = min(mn[k], p[k])
+            mx[k] = max(mx[k], p[k])
+        }
+        val c = FloatArray(3) { (mn[it] + mx[it]) / 2f }
+        var r = 0f
+        for (p in pos) r = max(r, distance(p, c))
+
+        val body = ByteArrayOutputStream()
+        val offs = IntArray(4) // spheres, boxes, verts, faces
+        fun block(idx: Int, count: Int, items: ByteArray) {
+            offs[idx] = HEADER_END + body.size()
+            body.write(Bin.buf(4).putInt(count).array())
+            body.write(items)
+        }
+
+        // Spheres: tidak dipakai
+        block(0, 0, ByteArray(0))
+
+        // Boxes: satu box yang membungkus seluruh mesh
+        val boxCount = if (withBox) 1 else 0
+        val boxBuf = Bin.buf(28 * boxCount)
+        if (withBox) {
+            for (k in 0..2) boxBuf.putFloat(mn[k])
+            for (k in 0..2) boxBuf.putFloat(mx[k])
+            boxBuf.putInt(0) // surface
+        }
+        block(1, boxCount, boxBuf.array())
+
+        // Vertex (terkompresi: float * 128 sebagai short)
+        val vb = Bin.buf(pos.size * 6)
+        for (p in pos) for (k in 0..2) vb.putShort(quantize(p[k]))
+        block(2, pos.size, vb.array())
+
+        // Face
+        val fb = Bin.buf(tris.size * 8)
+        for (t in tris) {
+            fb.putShort(t[0].toShort()).putShort(t[1].toShort()).putShort(t[2].toShort())
+            fb.put(0.toByte()).put(0.toByte())
+        }
+        block(3, tris.size, fb.array())
+
+        val flags = if (withBox || tris.isNotEmpty()) 2 else 0
+        val header = Bin.buf(36)
+            .putShort(0)
+            .putShort(boxCount.toShort())
+            .putShort(tris.size.toShort())
+            .put(0.toByte())
+            .put(0.toByte())          // padding
+            .putInt(flags)
+            .putInt(offs[0])          // spheres
+            .putInt(offs[1])          // boxes
+            .putInt(0)                // cones / lines
+            .putInt(offs[2])          // vertices
+            .putInt(offs[3])          // faces
+            .putInt(0)                // triangle planes
+        val bounds = Bin.buf(40)
+        for (k in 0..2) bounds.putFloat(mn[k])
+        for (k in 0..2) bounds.putFloat(mx[k])
+        for (k in 0..2) bounds.putFloat(c[k])
+        bounds.putFloat(r)
+
+        val payload = Bin.cat(bounds.array(), header.array(), body.toByteArray())
+        val head = Bin.buf(32)
+            .put("COL2".toByteArray(Charsets.US_ASCII))
+            .putInt(payload.size + 24)            // ukuran file - 8
+            .put(Bin.fixed(name.lowercase(), 22))
+            .putShort(id.toShort())
+        return Bin.cat(head.array(), payload)
+    }
+
+    private fun quantize(v: Float): Short = Math.round(v * 128f).coerceIn(-32768, 32767).toShort()
+
+    private fun distance(p: FloatArray, c: FloatArray): Float {
+        val dx = p[0] - c[0]; val dy = p[1] - c[1]; val dz = p[2] - c[2]
+        return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+}
+
+object ObjBuilder {
+
+    /** Mengubah OBJ (+ MTL dan texture) menjadi DFF, TXD (opsional), dan COL (opsional). */
+    fun build(objText: String, mtlText: String?, tex: Map<String, TexImg>, o: BuildOpts): BuildResult {
+        val log = ArrayList<String>()
+        val subs = ObjParser.parse(objText)
+        if (subs.isEmpty()) throw IllegalArgumentException("OBJ tidak berisi face")
+
+        val mtl: Map<String, String?> = if (mtlText != null) ObjParser.parseMtl(mtlText) else emptyMap()
+        for (s in subs) {
+            val fromMtl = mtl[s.mat]?.substringBeforeLast('.')?.let { texKey(it) }
+            s.tex = fromMtl ?: if (tex.size == 1) tex.keys.first() else null
+            val t = s.tex
+            if (t == null) log.add("Material '${s.mat}': tanpa texture")
+            else if (!tex.containsKey(t)) log.add("Material '${s.mat}': texture '$t' belum dipilih, TXD tidak memuatnya")
+            if (s.pos.size > 65535) throw IllegalArgumentException("Material '${s.mat}' punya ${s.pos.size} vertex (maks 65535)")
+        }
+
+        for (s in subs) {
+            for (i in s.pos.indices) s.pos[i] = transform(s.pos[i], o)
+            for (i in s.nrm.indices) s.nrm[i] = if (o.yUpToZUp) floatArrayOf(s.nrm[i][0], -s.nrm[i][2], s.nrm[i][1]) else s.nrm[i]
+        }
+
+        val dff = DffWriter.build(subs, o.name)
+
+        val used = subs.mapNotNull { it.tex }.distinct().mapNotNull { tex[it] }
+        val txd = if (o.makeTxd && used.isNotEmpty()) TxdWriter.build(used) else null
+        if (o.makeTxd && used.isEmpty()) log.add("TXD tidak dibuat: tidak ada texture yang dipakai")
+
+        var col: ByteArray? = null
+        if (o.makeCol) {
+            val pos = ArrayList<FloatArray>()
+            val tris = ArrayList<IntArray>()
+            for (s in subs) {
+                val base = pos.size
+                pos.addAll(s.pos)
+                for (t in s.tris) tris.add(intArrayOf(t[0] + base, t[1] + base, t[2] + base))
+            }
+            if (pos.size > 65535) throw IllegalArgumentException("COL: vertex terlalu banyak (${pos.size})")
+            if (pos.any { abs(it[0]) > 255f || abs(it[1]) > 255f || abs(it[2]) > 255f })
+                log.add("COL: ada koordinat di atas 255 unit, akan dipotong. Kecilkan skala.")
+            col = ColWriter.build(o.name, o.modelId, pos, tris, withBox = true)
+        }
+        return BuildResult(dff, txd, col, log)
+    }
+
+    private fun transform(p: FloatArray, o: BuildOpts): FloatArray {
+        val x = p[0] * o.scale
+        val y = p[1] * o.scale
+        val z = p[2] * o.scale
+        return if (o.yUpToZUp) floatArrayOf(x, -z, y) else floatArrayOf(x, y, z)
+    }
+}
