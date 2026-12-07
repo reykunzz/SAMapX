@@ -96,8 +96,7 @@ object ObjParser {
                             )
                         )
                     }
-                    // Ear clipping bisa gagal (pembulatan, polygon degenerate). Jangan buang face:
-                    // pakai fan sebagai cadangan supaya tidak muncul lubang di game.
+                    // Ear clipping bisa gagal. Jangan buang face: pakai fan sebagai cadangan.
                     val triList = triangulate(refs, v).ifEmpty {
                         (1 until refs.size - 1).map { intArrayOf(0, it, it + 1) }
                     }
@@ -601,7 +600,7 @@ private fun recalculateMissingNormals(s: ObjSub) {
 object ObjBuilder {
 
     /** Mengubah OBJ (+ MTL dan texture) menjadi DFF, TXD (opsional), dan COL (opsional). */
-    fun build(objText: String, mtlText: String?, tex: Map<String, TexImg>, o: BuildOpts): BuildResult {
+    fun build(objText: String, mtlText: String?, tex: Map<String, TexImg>, o: BuildOpts, colText: String? = null): BuildResult {
         val log = ArrayList<String>()
         val parsed = ObjParser.parse(objText)
         if (parsed.isEmpty()) throw IllegalArgumentException("OBJ tidak berisi face")
@@ -633,7 +632,22 @@ object ObjBuilder {
         if (o.makeTxd && used.isEmpty()) log.add("TXD tidak dibuat: tidak ada texture yang dipakai")
 
         var col: ByteArray? = null
-        if (o.makeCol) {
+        if (o.makeCol && colText != null) {
+            // COL dari file collision terpisah: mesh saja, tanpa kubus pembungkus
+            val csubs = ObjParser.parse(colText)
+            if (csubs.isEmpty()) throw IllegalArgumentException("File collision tidak berisi face")
+            val cpos = ArrayList<FloatArray>()
+            val ctris = ArrayList<IntArray>()
+            for (s in csubs) {
+                val base = cpos.size
+                for (p in s.pos) cpos.add(transform(p, o))
+                for (t in s.tris) ctris.add(intArrayOf(t[0] + base, t[1] + base, t[2] + base))
+            }
+            if (cpos.size > 65535) throw IllegalArgumentException("Collision terlalu besar (${cpos.size} vertex, maks 65535). Sederhanakan model collision.")
+            if (cpos.any { abs(it[0]) > 255f || abs(it[1]) > 255f || abs(it[2]) > 255f })
+                log.add("COL: ada koordinat collision di atas 255 unit, akan dipotong. Kecilkan skala.")
+            col = ColWriter.build(o.name, o.modelId, cpos, ctris, withBox = false)
+        } else if (o.makeCol) {
             val pos = ArrayList<FloatArray>()
             val tris = ArrayList<IntArray>()
             for (s in subs) {

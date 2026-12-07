@@ -85,6 +85,9 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
     var yUp by remember { mutableStateOf(true) }
     var makeTxd by remember { mutableStateOf(true) }
     var makeCol by remember { mutableStateOf(true) }
+    var colFromFile by remember { mutableStateOf(false) }
+    var colObjText by remember { mutableStateOf<String?>(null) }
+    var colObjName by remember { mutableStateOf("") }
     var whiteAlpha by remember { mutableStateOf(false) }
     var whiteThr by remember { mutableStateOf("245") }
     val whiteKey: Int? = if (whiteAlpha) (whiteThr.toIntOrNull() ?: 245).coerceIn(1, 255) else null
@@ -207,6 +210,25 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
         }
     }
 
+    val pickColObj = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+        if (u != null) scope.launch {
+            val name = nameOf(ctx, u)
+            val text: String? = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } ?: error("file tidak bisa dibuka")
+                    if (name.lowercase().endsWith(".glb")) GlbConverter.convert(bytes).objText
+                    else String(bytes, Charsets.UTF_8)
+                }.getOrNull()
+            }
+            if (text == null) status = I18n.t("Gagal membaca file collision.")
+            else {
+                colObjText = text
+                colObjName = name
+                status = I18n.t("Collision dibaca") + ": " + name
+            }
+        }
+    }
+
     val pickOut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
         val text = objText
         if (tree != null && text != null) scope.launch {
@@ -216,6 +238,7 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
             val id = idText.toIntOrNull() ?: 0
             val scale = scaleText.toFloatOrNull() ?: 1f
             val opts = BuildOpts(name, id, yUp, scale, makeTxd, makeCol)
+            val colSrc = if (colFromFile) colObjText else null
             val textures = texUris
             val embedded = embedTex
             val mtl = mtlText
@@ -223,7 +246,7 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
                 runCatching {
                     val map = (textures.mapNotNull { (k, u) -> decodeTex(ctx, u, k, whiteKey) } +
                         embedded.mapNotNull { (k, b) -> decodeTexBytes(k, b, whiteKey) }).associateBy { it.name }
-                    val r = ObjBuilder.build(text, mtl, map, opts)
+                    val r = ObjBuilder.build(text, mtl, map, opts, colSrc)
                     val written = writeOut(ctx, tree, name, r)
                     Pair(r, written)
                 }
@@ -247,7 +270,7 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
     val nameOk = nameClean.isNotEmpty()
     val idTakenNow = idValue != null && game?.idTaken(idValue) == true
     val nameTakenNow = nameOk && game?.nameTaken(nameClean) == true
-    val canBuild = objText != null && nameOk && idOk && !idTakenNow && !busy
+    val canBuild = objText != null && nameOk && idOk && !idTakenNow && !busy && (!colFromFile || colObjText != null)
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -345,6 +368,16 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
                         OptionRow(yUp, { yUp = it }, I18n.t("OBJ dari Blender (Y-up) → GTA (Z-up)"))
                         OptionRow(makeTxd, { makeTxd = it }, I18n.t("Buat file TXD"))
                         OptionRow(makeCol, { makeCol = it }, I18n.t("Buat file COL (collision)"))
+                        OptionRow(colFromFile, { colFromFile = it; if (it) makeCol = true }, I18n.t("COL dari file collision terpisah (tanpa kubus)"))
+                        if (colFromFile) {
+                            OutlinedButton(onClick = { pickColObj.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(14.dp)) {
+                                Text(if (colObjName.isEmpty()) I18n.t("Pilih file collision (.obj / .glb)") else colObjName)
+                            }
+                            if (colObjText == null) Text(
+                                I18n.t("Pilih file collision dulu."),
+                                style = MaterialTheme.typography.bodySmall, color = cs.error
+                            )
+                        }
                         OptionRow(whiteAlpha, { whiteAlpha = it }, I18n.t("Putih jadi transparan (untuk lubang dan celah)"))
                         if (whiteAlpha) OutlinedTextField(
                             value = whiteThr, onValueChange = { whiteThr = it.filter { c -> c.isDigit() }.take(3) },

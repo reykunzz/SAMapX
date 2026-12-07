@@ -240,6 +240,11 @@ object I18n {
         "Pilih file .obj / .glb" to "Choose .obj / .glb file",
         "GLB dibaca" to "GLB loaded",
         "Gagal membaca file GLB" to "Failed to read GLB file",
-        "dari GLB" to "from GLB"
+        "dari GLB" to "from GLB",
+        "COL dari file collision terpisah (tanpa kubus)" to "COL from separate collision file (no bounding box)",
+        "Pilih file collision (.obj / .glb)" to "Choose collision file (.obj / .glb)",
+        "Pilih file collision dulu." to "Choose the collision file first.",
+        "Gagal membaca file collision." to "Failed to read the collision file.",
+        "Collision dibaca" to "Collision loaded"
     )
 }
