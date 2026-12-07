@@ -96,7 +96,12 @@ object ObjParser {
                             )
                         )
                     }
-                    for (cornerIndices in triangulate(refs, v)) {
+                    // Ear clipping bisa gagal (pembulatan, polygon degenerate). Jangan buang face:
+                    // pakai fan sebagai cadangan supaya tidak muncul lubang di game.
+                    val triList = triangulate(refs, v).ifEmpty {
+                        (1 until refs.size - 1).map { intArrayOf(0, it, it + 1) }
+                    }
+                    for (cornerIndices in triList) {
                         val tri = IntArray(3)
                         for (k in 0..2) {
                             val r = refs[cornerIndices[k]]
