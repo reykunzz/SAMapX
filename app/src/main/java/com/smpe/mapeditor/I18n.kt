@@ -27,6 +27,17 @@ object I18n {
     fun t(key: String): String = if (lang == "en") (en[key] ?: key) else key
 
     private val en: Map<String, String> = mapOf(
+        "Tampilan landscape permanen dengan sidebar di halaman awal." to "Permanent landscape layout with a sidebar on the home screen.",
+        "Tema kaca biru di seluruh aplikasi, termasuk panel 3D." to "Blue glass theme across the app, including 3D panels.",
+        "Penskalaan UI agar tampilan sama di berbagai perangkat." to "UI scaling so the layout matches across devices.",
+        "Mode Kamera dan Objek, pad arah, gizmo sumbu, dan tab Objek di menu ⋮." to "Camera and Object modes, direction pad, axis gizmo, and the Object tab in the ⋮ menu.",
+        "Beranda" to "Home",
+        "Gizmo kini di atas tombol kamera. Kartu objek di kiri bawah." to "Gizmo now sits above the camera buttons. Object card at bottom-left.",
+        "Toolbar atas dirapikan: lima ikon utama, sisanya di menu ≡." to "Top toolbar tidied up: five main icons, the rest in the ≡ menu.",
+        "Tampilan 3D dirapikan: panel kanan lebih kecil, gizmo di kiri bawah, kartu objek di tengah bawah." to "3D view tidied up: smaller right panel, gizmo at bottom-left, object card at bottom-center.",
+        "Daftar objek" to "Object list",
+        "Tampilan 3D diperbarui: pad keyboard, gizmo sumbu, joystick dihapus." to "3D view updated: keyboard pad, axis gizmo, joystick removed.",
+        "Tab Objek dipindah ke menu ⋮ di samping tab 3D." to "Objek tab moved into the ⋮ menu next to the 3D tab.",
         "Pilih model dari gambar, lalu ketuk untuk menaruh objek." to "Pick a model from the images, then tap to place the object.",
         "Jelajah" to "Explore",
         "Kamera" to "Camera",
@@ -179,7 +190,7 @@ object I18n {
         "Ubah model OBJ + texture menjadi DFF, TXD, dan COL." to "Convert OBJ models and textures to DFF, TXD and COL.",
         "Ubah model OBJ + texture menjadi DFF, TXD, dan COL. Pakai ID di bawah 20000." to "Convert OBJ models and textures to DFF, TXD and COL. Use an ID below 20000.",
         "Buka Object Tools" to "Open Object Tools",
-        "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL." to "Object Tools: convert OBJ + textures to DFF, TXD and COL.",
+        "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL." to "Object Tools: convert OBJ + textures to DFF, TXD and COL, with preview and ID check.",
         "Gagal membaca file OBJ." to "Failed to read the OBJ file.",
         "Gagal membaca file MTL." to "Failed to read the MTL file.",
         "OBJ dibaca" to "OBJ loaded",
@@ -206,6 +217,22 @@ object I18n {
         "OBJ dari Blender (Y-up) → GTA (Z-up)" to "Blender OBJ (Y-up) → GTA (Z-up)",
         "Buat file TXD" to "Create TXD file",
         "Buat file COL (collision)" to "Create COL file (collision)",
-        "Catatan: file ini belum masuk ke gta3.img. Gunakan Simpan IDE atau mod loader agar muncul di game." to "Note: these files are not in gta3.img yet. Use Save IDE or a mod loader to show them in the game."
+        "Catatan: file ini belum masuk ke gta3.img. Gunakan Simpan IDE atau mod loader agar muncul di game." to "Note: these files are not in gta3.img yet. Use Save IDE or a mod loader to show them in the game.",
+        "Pratinjau model" to "Model preview",
+        "Geser untuk memutar. Segitiga" to "Drag to rotate. Triangles",
+        "ditampilkan" to "shown",
+        "Buka folder GTA SA dulu untuk mengecek ID dan nama yang sudah dipakai." to "Open the GTA SA folder first to check IDs and names already in use.",
+        "ID ini sudah dipakai model lain." to "This ID is already used by another model.",
+        "Pakai ID kosong berikutnya" to "Use next free ID",
+        "Nama ini sudah dipakai model lain di game. Sebaiknya ganti nama." to "This name is already used by another model in the game. Consider a different name.",
+        "Membangun pratinjau 3D..." to "Building 3D preview...",
+        "Pratinjau 3D siap. Geser untuk memutar, cubit untuk zoom." to "3D preview ready. Drag to rotate, pinch to zoom.",
+        "Gagal pratinjau 3D" to "3D preview failed",
+        "Pratinjau 3D + gizmo" to "3D preview + gizmo",
+        "Wireframe" to "Wireframe",
+        "Buka folder GTA SA dulu untuk pratinjau 3D." to "Open the GTA SA folder first for the 3D preview.",
+        "DFF tidak terbaca oleh parser" to "DFF could not be read by the parser",
+        "Model tidak termuat" to "Model failed to load",
+        "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL, dengan pratinjau 3D dan cek ID." to "Object Tools: convert OBJ + textures to DFF, TXD and COL, with 3D preview and ID check."
     )
 }

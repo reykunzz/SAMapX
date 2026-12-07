@@ -40,7 +40,12 @@ Catatan: model impor hanya bisa dilihat dan ditempatkan di editor. Agar muncul d
 
 ## Changelog
 
-- **1.10.0**: Object Tools. Ubah model OBJ (+ MTL dan texture PNG/JPG) menjadi DFF, TXD, dan COL dari menu awal. Hasil disimpan ke folder yang dipilih.
+- **1.9.22**: Object Tools. Ubah model OBJ (+ MTL dan texture PNG/JPG) menjadi DFF, TXD, dan COL dari sidebar. Pratinjau 3D dengan gizmo dan cek ID yang sudah dipakai. Hasil disimpan ke folder yang dipilih.
+- **1.9.21**: Tampilan landscape permanen dengan sidebar, tema kaca biru, penskalaan UI, dan Inspector bertema kaca.
+- **1.9.18**: Gizmo di atas tombol kamera di kanan bawah. Kartu objek di kiri bawah.
+- **1.9.17**: Toolbar atas dirapikan. Lima ikon utama, sisanya di menu ≡.
+- **1.9.16**: Tampilan 3D dirapikan. Panel kanan lebih kecil, gizmo di kiri bawah, kartu objek di tengah bawah.
+- **1.9.15**: Tampilan 3D diperbarui: pad keyboard untuk arah, gizmo sumbu untuk orbit, joystick dihapus. Tab Objek dipindah ke menu ⋮.
 - **1.9.14**: Tombol arah memakai pad bergaya D-pad. Bahasa mengikuti sistem: Indonesia jika perangkat berbahasa Indonesia, selain itu English.
 - **1.9.13**: Gizmo dan kotak merah kembali seperti awal. Tombol Edit dihapus. Rotasi objek pindah ke bawah panel kamera.
 - **1.9.12**: Objek yang hanya dipilih diberi kotak kuning. Kotak merah dan gizmo muncul setelah tombol Edit ditekan.

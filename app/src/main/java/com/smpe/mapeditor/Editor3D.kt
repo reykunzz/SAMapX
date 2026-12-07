@@ -2,6 +2,8 @@
 
 package com.smpe.mapeditor
 
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.filled.Edit
@@ -97,15 +99,33 @@ fun GlEditor(vm: EditorVM, game: GameData) {
             Modifier.fillMaxSize())
         val selObj = vm.entries.getOrNull(vm.sel) as? Obj
         if (selObj != null && (!showPanel || containerWidth >= 700.dp)) {
-            SelCard(vm, gl, selObj, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 46.dp))
-            CameraPad(vm, gl, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp))
+            SelCard(vm, gl, selObj, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 46.dp))
+            // Kanan bawah: gizmo di atas, lalu tombol kamera
+            ControlBoost {
+                Column(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp),
+                    horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OrbitGizmo(gl, Modifier)
+                    CameraPad(vm, gl, Modifier)
+                }
+            }
         }
         if (showPanel) {
             Column(
                 Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 58.dp, bottom = 8.dp)
                     .width(panelWidth)
                     .heightIn(max = containerHeight - 76.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+                            )
+                        ), RoundedCornerShape(18.dp)
+                    )
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.78f), RoundedCornerShape(18.dp))
             ) {
                 Row(
                     Modifier.fillMaxWidth()
@@ -134,7 +154,9 @@ fun Viewport(
     panMode: Boolean, setPan: (Boolean) -> Unit,
     panelVisible: Boolean, togglePanel: () -> Unit, modifier: Modifier
 ) {
-    val density = LocalDensity.current.density
+    // Toleransi sentuhan memakai densitas asli perangkat (bukan yang sudah diskalakan UiScale),
+    // supaya gizmo dan objek tetap mudah disentuh jari di HP kecil.
+    val density = UiScale.realDensity
     val pm = rememberUpdatedState(panMode)
     val modeKey = vm.topDown to vm.selSet.toList()
     // Mode Objek: kamera selalu berpusat di objek yang dipilih.
@@ -353,9 +375,28 @@ fun Nudge(label: String, mod: Modifier, onClick: () -> Unit) {
 
 @Composable
 fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Card(
+        modifier = Modifier.border(1.dp, cs.outline.copy(alpha = 0.66f), shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = cs.surface.copy(alpha = 0.66f),
+            contentColor = cs.onSurface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(
+                    cs.primary.copy(alpha = 0.105f),
+                    cs.surfaceVariant.copy(alpha = 0.24f),
+                    cs.surface.copy(alpha = 0.08f)
+                )))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = cs.primary, fontWeight = FontWeight.Bold)
             content()
         }
     }
@@ -384,7 +425,7 @@ fun Panel(vm: EditorVM, gl: GlScene, st: FloatArray, modifier: Modifier) {
     }
     var tab by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.sel, vm.selStream, vm.selSet.size) { if (vm.sel >= 0 || vm.selStream >= 0 || vm.selSet.size > 1) tab = 0 }
-    Column(modifier.background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier) {
     PanelTabs(tab) { tab = it }
     Column(
         Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(12.dp),
@@ -511,14 +552,21 @@ fun PanelTabs(tab: Int, onTab: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-            .background(cs.surfaceVariant, RoundedCornerShape(12.dp)).padding(3.dp),
+            .clip(RoundedCornerShape(13.dp))
+            .background(Brush.verticalGradient(listOf(cs.primary.copy(alpha = 0.12f), cs.surface.copy(alpha = 0.86f))), RoundedCornerShape(13.dp))
+            .border(1.dp, cs.outline.copy(alpha = 0.62f), RoundedCornerShape(13.dp))
+            .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         listOf("Objek", "Stream", "Adegan").forEachIndexed { i, label ->
             val on = tab == i
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                    .background(if (on) cs.primary else Color.Transparent)
+                    .background(
+                        if (on) Brush.verticalGradient(listOf(cs.primary.copy(alpha = 0.96f), cs.primary.copy(alpha = 0.76f)))
+                        else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.035f), Color.Transparent))
+                    )
+                    .then(if (on) Modifier.border(1.dp, cs.secondary.copy(alpha = 0.72f), RoundedCornerShape(9.dp)) else Modifier)
                     .clickable { onTab(i) }.padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -538,9 +586,14 @@ fun AxisRow(x: Float, y: Float, z: Float) {
 
 @Composable
 fun AxisBox(label: String, v: Float, modifier: Modifier) {
-    Column(modifier.background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+    Column(modifier
+        .clip(RoundedCornerShape(8.dp))
+        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.48f), RoundedCornerShape(8.dp))
+        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.32f), RoundedCornerShape(8.dp))
+        .padding(horizontal = 8.dp, vertical = 5.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(String.format(Locale.US, "%.2f", v), fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+        Text(String.format(Locale.US, "%.2f", v), fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
     }
 }
 
@@ -548,10 +601,11 @@ fun AxisBox(label: String, v: Float, modifier: Modifier) {
 @Composable
 fun SelCard(vm: EditorVM, gl: GlScene, o: Obj, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
-    Surface(modifier, shape = RoundedCornerShape(12.dp), color = cs.surface.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, cs.outline)) {
+    Surface(modifier, shape = RoundedCornerShape(14.dp), color = cs.surface.copy(alpha = 0.76f),
+        border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.72f)), tonalElevation = 2.dp, shadowElevation = 4.dp) {
         Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(o.model, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 120.dp))
+            Text(o.model, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = cs.onSurface,
+                maxLines = 1, modifier = Modifier.widthIn(max = 120.dp))
             Spacer(Modifier.width(6.dp))
             Text("${o.id}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = cs.primary)
             Spacer(Modifier.width(2.dp))
@@ -634,7 +688,10 @@ fun BoxScope.GamePrompt(vm: EditorVM, onPick: () -> Unit) {
     Card(
         Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(I18n.t("Tampilkan model GTA asli"), fontWeight = FontWeight.Bold)
@@ -876,14 +933,14 @@ fun CameraPad(vm: EditorVM, gl: GlScene, modifier: Modifier) {
                 }
             }
         }
-        // Tombol arah: naik/turun di samping, maju/mundur/kiri/kanan dengan pad
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Tombol arah: pad gaya keyboard (maju di atas, kiri-mundur-kanan di bawah), lalu naik-turun berdempetan
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KeyPad(onUp = { move(0f, 1f, 0f) }, onDown = { move(0f, -1f, 0f) },
+                onLeft = { move(-1f, 0f, 0f) }, onRight = { move(1f, 0f, 0f) })
+            Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                 CamBtn("\u2191") { move(0f, 0f, 1f) }
                 CamBtn("\u2193") { move(0f, 0f, -1f) }
             }
-            DPad(onUp = { move(0f, 1f, 0f) }, onDown = { move(0f, -1f, 0f) },
-                onLeft = { move(-1f, 0f, 0f) }, onRight = { move(1f, 0f, 0f) })
         }
         // Rotasi objek (mode Objek), kembali, dan kecepatan
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -894,7 +951,6 @@ fun CameraPad(vm: EditorVM, gl: GlScene, modifier: Modifier) {
             if (vm.camMode != 0) CamBtn("\u2190", repeat = false) { backToExplore() }
             CamBtn("${speedLevel + 1}x", repeat = false) { speedLevel = (speedLevel + 1) % speeds.size }
         }
-        Joystick { ax, ay -> orbit(ax * 0.035f, -ay * 0.025f) }
     }
 }
 
@@ -941,7 +997,7 @@ fun CamBtn(symbol: String, repeat: Boolean = true, onClick: () -> Unit) {
     val scope = rememberCoroutineScope()
     val curClick by rememberUpdatedState(onClick)
     Surface(
-        modifier = Modifier.size(40.dp).pointerInput(repeat) {
+        modifier = Modifier.size(36.dp).pointerInput(repeat) {
             detectTapGestures(onPress = {
                 curClick()
                 val job = if (repeat) scope.launch {
@@ -1038,6 +1094,121 @@ fun DirBtn(dir: Int, modifier: Modifier, onClick: () -> Unit) {
                 }
             }
             drawPath(path, cs.onSurface)
+        }
+    }
+}
+
+/** Gizmo sumbu ala Blender: seret untuk orbit, ketuk bola X/Y/Z untuk melihat dari sumbu itu. */
+@Composable
+fun OrbitGizmo(gl: GlScene, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(100); tick++ } }
+    val dotRadius = with(LocalDensity.current) { 7.dp.toPx() }
+    val rPx = with(LocalDensity.current) { 30.dp.toPx() }
+    fun ends(c: Offset): Array<Offset> {
+        val cy = cos(gl.yaw); val sy = sin(gl.yaw); val sp = sin(gl.pitch); val cp = cos(gl.pitch)
+        // proyeksi sumbu X, Y, Z ke layar
+        return arrayOf(
+            Offset(c.x + cy * rPx, c.y + sy * sp * rPx),
+            Offset(c.x + sy * rPx, c.y - cy * sp * rPx),
+            Offset(c.x, c.y - cp * rPx)
+        )
+    }
+    fun setView(axis: Int) {
+        when (axis) {
+            0 -> { gl.yaw = 0f; gl.pitch = 0.05f }
+            1 -> { gl.yaw = (Math.PI / 2).toFloat(); gl.pitch = 0.05f }
+            else -> { gl.pitch = 1.5f }
+        }
+        gl.requestRender()
+    }
+    Box(modifier.size(76.dp)) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        gl.yaw += drag.x * 0.01f
+                        if (!gl.topDown) gl.pitch = (gl.pitch + drag.y * 0.008f).coerceIn(0.05f, 1.5f)
+                        gl.requestRender()
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures { p ->
+                        val c = Offset(size.width / 2f, size.height / 2f)
+                        val e = ends(c)
+                        for (i in e.indices) {
+                            if ((p - e[i]).getDistance() < dotRadius * 2.5f) { setView(i); break }
+                        }
+                    }
+                }
+        ) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(cs.surface.copy(alpha = 0.85f), rPx + 12f, c)
+            val e = ends(c)
+            val colors = listOf(Color(0xFFE06060), Color(0xFF6FBF73), Color(0xFF5A9BD5))
+            for (i in 0..2) {
+                drawLine(colors[i], c, e[i], strokeWidth = 3f)
+                drawCircle(colors[i], dotRadius, e[i])
+            }
+            drawCircle(cs.onSurface, 4f, c)
+        }
+    }
+}
+
+/** Pad arah gaya keyboard: atas di tengah, kiri-bawah-kanan di baris bawah. */
+@Composable
+fun KeyPad(onUp: () -> Unit, onDown: () -> Unit, onLeft: () -> Unit, onRight: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        KeyBtn(0, onUp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            KeyBtn(1, onLeft)
+            KeyBtn(3, onDown)
+            KeyBtn(2, onRight)
+        }
+    }
+}
+
+/** Satu tombol keyboard: kotak gelap dengan bayangan dan panah putih. dir: 0 atas, 1 kiri, 2 kanan, 3 bawah. Tahan untuk berulang. */
+@Composable
+fun KeyBtn(dir: Int, onClick: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val curClick by rememberUpdatedState(onClick)
+    Box(
+        Modifier.size(38.dp).pointerInput(Unit) {
+            detectTapGestures(onPress = {
+                curClick()
+                val job = scope.launch {
+                    delay(300)
+                    while (true) { curClick(); delay(60) }
+                }
+                tryAwaitRelease()
+                job.cancel()
+            })
+        }
+    ) {
+        val cs = MaterialTheme.colorScheme
+        Box(Modifier.offset(2.dp, 3.dp).size(42.dp).clip(RoundedCornerShape(8.dp)).background(cs.background.copy(alpha = 0.72f)))
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(cs.surfaceContainerHigh.copy(alpha = 0.94f))
+                .border(1.dp, cs.outline.copy(alpha = 0.82f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(18.dp)) {
+                val dx = when (dir) { 1 -> -1f; 2 -> 1f; else -> 0f }
+                val dy = when (dir) { 0 -> -1f; 3 -> 1f; else -> 0f }
+                val cx = size.width / 2f; val cy = size.height / 2f
+                val half = size.width * 0.42f
+                val tip = Offset(cx + dx * half, cy + dy * half)
+                val back = Offset(cx - dx * half, cy - dy * half)
+                val white = cs.onSurface
+                drawLine(white, back, tip, strokeWidth = 3.5f, cap = StrokeCap.Round)
+                val hl = size.width * 0.24f
+                val px = -dy; val py = dx
+                drawLine(white, tip, Offset(tip.x - dx * hl + px * hl, tip.y - dy * hl + py * hl), strokeWidth = 3.5f, cap = StrokeCap.Round)
+                drawLine(white, tip, Offset(tip.x - dx * hl - px * hl, tip.y - dy * hl - py * hl), strokeWidth = 3.5f, cap = StrokeCap.Round)
+            }
         }
     }
 }

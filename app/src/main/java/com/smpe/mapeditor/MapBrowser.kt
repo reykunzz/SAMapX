@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,7 +97,7 @@ fun MapBrowser(vm: EditorVM, tree: Uri, onOpen: (Uri) -> Unit, onClose: () -> Un
     val cur = path.last().first
     LaunchedEffect(cur) { items = withContext(Dispatchers.IO) { listChildren(ctx, tree, cur) } }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("files" + path.drop(1).joinToString("") { "/" + it.second }, Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall, maxLines = 1)
@@ -106,7 +107,7 @@ fun MapBrowser(vm: EditorVM, tree: Uri, onOpen: (Uri) -> Unit, onClose: () -> Un
         OutlinedTextField(value = q, onValueChange = { q = it }, label = { Text("Cari file") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         if (path.size > 1) TextButton(onClick = { path = path.dropLast(1); ideSel = null; msg = "" }) { Text("Naik") }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
             for (item in items.filter { it.isDir || it.name.contains(q, ignoreCase = true) }) {
                 val show = item.isDir || item.name.endsWith(".ide", true) || item.name.endsWith(".ipl", true)
                 if (show) {
@@ -142,6 +143,8 @@ fun AddIdeCard(vm: EditorVM, tree: Uri, ide: DocItem, onMsg: (String) -> Unit) {
     // Jika nama yang diketik sama persis dengan satu kandidat, langsung terpilih.
     val exact = candidates.firstOrNull { it == search.trim().lowercase().removeSuffix(".dff") }
     LaunchedEffect(exact) { if (exact != null && model.isEmpty()) { model = exact; if (txd.isEmpty()) txd = exact } }
+    // Saat model dipilih dan ID masih kosong, isi ID otomatis dengan ID kosong berikutnya.
+    LaunchedEffect(model) { if (model.isNotEmpty() && idText.isEmpty()) g?.let { idText = it.nextFreeId().toString() } }
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
         Text("Daftarkan model ke ${ide.name}", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)

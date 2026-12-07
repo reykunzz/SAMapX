@@ -1,5 +1,7 @@
 package com.smpe.mapeditor
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.rememberCoroutineScope
 import android.widget.Toast
@@ -57,6 +59,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
@@ -430,22 +433,40 @@ fun DrawScope.label(tm: TextMeasurer, text: String, x: Float, y: Float) {
     drawText(tm, text, Offset(x, y), TextStyle(color = Color.White, fontSize = 10.sp, background = Color(0xE6121714)))
 }
 
-// ---------- Theme ----------
-// Deep Emerald: latar hijau-hitam, aksen zamrud gelap, teks putih kehijauan lembut.
-private val Scheme = darkColorScheme(
-    primary = Color(0xFFA9BFD6), onPrimary = Color(0xFF141A22),
-    primaryContainer = Color(0xFF2F3B4A), onPrimaryContainer = Color(0xFFE6EBF2),
-    secondary = Color(0xFF8A96A6), onSecondary = Color(0xFF141A22),
-    secondaryContainer = Color(0xFF2A323E), onSecondaryContainer = Color(0xFFE6EBF2),
-    tertiary = Color(0xFF7FB7C9),
-    background = Color(0xFF1A1F27), onBackground = Color(0xFFE6EBF2),
-    surface = Color(0xFF1F252E), onSurface = Color(0xFFE6EBF2),
-    surfaceVariant = Color(0xFF2A313B), onSurfaceVariant = Color(0xFF8A96A6),
-    surfaceContainerLowest = Color(0xFF151A21), surfaceContainerLow = Color(0xFF1C222A),
-    surfaceContainer = Color(0xFF232A34), surfaceContainerHigh = Color(0xFF2A313B),
-    surfaceContainerHighest = Color(0xFF333B47),
-    outline = Color(0xFF3B4553), outlineVariant = Color(0xFF3B4553), error = Color(0xFFD9797A)
+// ---------- Liquid Glass themes ----------
+private data class GlassPalette(
+    val primary: Color, val secondary: Color, val tertiary: Color,
+    val primaryContainer: Color, val outline: Color
 )
+
+private fun glassPalette(name: String): GlassPalette = when (name.lowercase()) {
+    "emerald" -> GlassPalette(Color(0xFF55D99A), Color(0xFFA2E8C4), Color(0xFF7CE7B1), Color(0xFF174A36), Color(0xFF397D60))
+    "amethyst" -> GlassPalette(Color(0xFFB994FF), Color(0xFFD0B9FF), Color(0xFFD1A7FF), Color(0xFF3C285F), Color(0xFF70549A))
+    "amber" -> GlassPalette(Color(0xFFFFB45C), Color(0xFFFFD09A), Color(0xFFFFC477), Color(0xFF573719), Color(0xFF916333))
+    "rose" -> GlassPalette(Color(0xFFFF86B7), Color(0xFFFFB7D1), Color(0xFFFF9DC5), Color(0xFF55263D), Color(0xFF92516F))
+    "teal" -> GlassPalette(Color(0xFF55D9D5), Color(0xFFA0E9E6), Color(0xFF78E7E2), Color(0xFF164B4B), Color(0xFF397D7B))
+    else -> GlassPalette(Color(0xFF4D9BFF), Color(0xFFB3D1F7), Color(0xFF7FD3F2), Color(0xFF173A66), Color(0xFF3973A4))
+}
+
+private fun glassColorScheme(name: String) : ColorScheme {
+    val p = glassPalette(name)
+    return darkColorScheme(
+        primary = p.primary, onPrimary = Color(0xFF07121D),
+        primaryContainer = p.primaryContainer, onPrimaryContainer = Color(0xFFF4F8FF),
+        secondary = p.secondary, onSecondary = Color(0xFF07121D),
+        secondaryContainer = p.primaryContainer, onSecondaryContainer = Color(0xFFF4F8FF),
+        tertiary = p.tertiary,
+        background = Color(0xFF08111E), onBackground = Color(0xFFF4F7FC),
+        surface = androidx.compose.ui.graphics.lerp(Color(0xFF0A1220), p.primary, 0.10f), onSurface = Color(0xFFF4F7FC),
+        surfaceVariant = androidx.compose.ui.graphics.lerp(Color(0xFF142238), p.primary, 0.15f).copy(alpha = 0.94f), onSurfaceVariant = Color(0xFFD8E2EF),
+        surfaceContainerLowest = androidx.compose.ui.graphics.lerp(Color(0xFF091321), p.primary, 0.05f),
+        surfaceContainerLow = androidx.compose.ui.graphics.lerp(Color(0xFF101D30), p.primary, 0.09f),
+        surfaceContainer = androidx.compose.ui.graphics.lerp(Color(0xFF14243A), p.primary, 0.12f),
+        surfaceContainerHigh = androidx.compose.ui.graphics.lerp(Color(0xFF192B43), p.primary, 0.15f),
+        surfaceContainerHighest = androidx.compose.ui.graphics.lerp(Color(0xFF20334D), p.primary, 0.18f),
+        outline = p.outline, outlineVariant = p.outline.copy(alpha = 0.72f), error = Color(0xFFFF8794)
+    )
+}
 
 val RussoOne = FontFamily(Font(R.font.russo_one, FontWeight.Normal))
 
@@ -471,10 +492,15 @@ private fun appTypography(): Typography {
 }
 
 @Composable
-fun SmpeTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = Scheme, typography = appTypography(), content = content)
+fun SmpeTheme(themeName: String, content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = glassColorScheme(themeName), typography = appTypography(), content = content)
 
 class MainActivity : ComponentActivity() {
+    // Skala UI tetap: semua HP tampil seperti layar lebar (lihat UiScale.kt).
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(UiScale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -485,9 +511,14 @@ class MainActivity : ComponentActivity() {
             old?.uncaughtException(t, e)
         }
         setContent {
-            SmpeTheme {
+            val themePrefs = remember { getSharedPreferences("smpe", Context.MODE_PRIVATE) }
+            var selectedTheme by remember { mutableStateOf(themePrefs.getString("ui_theme", "blue") ?: "blue") }
+            SmpeTheme(selectedTheme) {
                 var crash by remember { mutableStateOf(if (crashFile.exists()) crashFile.readText() else null) }
-                App()
+                App(themeName = selectedTheme, onThemeChange = { name ->
+                    selectedTheme = name
+                    themePrefs.edit().putString("ui_theme", name).apply()
+                })
                 crash?.let { msg ->
                     AlertDialog(
                         onDismissRequest = { crashFile.delete(); crash = null },
@@ -517,10 +548,21 @@ fun nameOf(ctx: android.content.Context, u: Uri): String {
 
 // ---------- App ----------
 @Composable
-fun App(vm: EditorVM = viewModel()) {
+fun App(themeName: String = "blue", onThemeChange: (String) -> Unit = {}, vm: EditorVM = viewModel()) {
     val ctx = LocalContext.current
     remember { I18n.load(ctx) }
     var updateRel by remember { mutableStateOf<UpdateChecker.Release?>(null) }
+    val homeScope = rememberCoroutineScope()
+    fun manualCheck() {
+        homeScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { UpdateChecker.fetchLatest() }.getOrNull() }
+            when {
+                r == null -> Toast.makeText(ctx, I18n.t("Gagal cek update. Periksa koneksi."), Toast.LENGTH_SHORT).show()
+                UpdateChecker.isNewer(r.version, UpdateChecker.currentVersion(ctx)) -> updateRel = r
+                else -> Toast.makeText(ctx, I18n.t("Anda sudah memakai versi terbaru."), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         val r = withContext(Dispatchers.IO) { runCatching { UpdateChecker.fetchLatest() }.getOrNull() }
         val skip = ctx.getSharedPreferences("smpe", Context.MODE_PRIVATE).getString("skip_update", "")
@@ -544,12 +586,6 @@ fun App(vm: EditorVM = viewModel()) {
             }
             hasDraft = true
         }
-    }
-    LaunchedEffect(editorOpen) {
-        activity?.requestedOrientation = if (editorOpen)
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        else
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     }
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
@@ -659,8 +695,26 @@ fun App(vm: EditorVM = viewModel()) {
                 overlay = ov
             )
     }
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.map_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                        Color(0xE6071327),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
+                    )
+                )
+            )
+        )
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
             if (!(tab == 1 && vm.game != null && vm.entries.isNotEmpty())) headerFn(false)
@@ -685,6 +739,9 @@ fun App(vm: EditorVM = viewModel()) {
                     onClearRecents = { recents.clear(); saveRecents() },
                     onNew = { vm.newFile(); tab = 0 },
                     onBrowse = { browsing = true },
+                    onCheckUpdate = { manualCheck() },
+                    themeName = themeName,
+                    onThemeChange = onThemeChange,
                     onObjTools = { objTools = true }
                 )
                 tab == 0 -> ListView(vm)
@@ -716,7 +773,7 @@ fun App(vm: EditorVM = viewModel()) {
                 TextButton(onClick = { draftFile.delete(); draftMeta.delete(); hasDraft = false }) { Text("Buang") }
             }
         )
-        if (objTools) ObjToolsScreen { objTools = false }
+        if (objTools) ObjToolsScreen(vm.game) { objTools = false }
         if (browsing) Dialog(onDismissRequest = { browsing = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val t = prefs.getString("tree", null)
@@ -740,6 +797,7 @@ fun App(vm: EditorVM = viewModel()) {
         if (vm.picker) ModelPicker(vm)
         vm.diag?.let { DiagDialog(vm, it) }
     }
+    }
 }
 
 @Composable
@@ -752,11 +810,26 @@ fun Empty(
     onClearRecents: () -> Unit,
     onNew: () -> Unit,
     onBrowse: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    themeName: String,
+    onThemeChange: (String) -> Unit,
     onObjTools: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
+    var showGuide by remember { mutableStateOf(false) }
+    var showChangelog by remember { mutableStateOf(false) }
+    var showThemePicker by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    HomeSidebar(
+        onGuide = { showGuide = true },
+        onChangelog = { showChangelog = true },
+        onCheckUpdate = onCheckUpdate,
+        onTheme = { showThemePicker = true },
+        onObjTools = onObjTools
+    )
     Box(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
+        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -764,33 +837,30 @@ fun Empty(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2F3945))) {
+            Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.82f), RoundedCornerShape(16.dp)), shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surface.copy(alpha = 0.72f), contentColor = cs.onSurface)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.logo), null, Modifier.size(44.dp))
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("SAN EDITOR", fontFamily = RussoOne, fontWeight = FontWeight.Normal, fontSize = 26.sp,
-                            color = Color(0xFFE6EBF2), letterSpacing = 1.sp,
+                            color = cs.onSurface, letterSpacing = 1.sp,
                             style = TextStyle(shadow = Shadow(color = Color(0xFF0B0E13), offset = Offset(0f, 4f), blurRadius = 8f)))
-                        Text(I18n.t("Editor map GTA San Andreas"), style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A96A6))
+                        Text(I18n.t("Editor map GTA San Andreas"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                 }
             }
-
-            var showGuide by remember { mutableStateOf(false) }
-            var showChangelog by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { showGuide = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text(I18n.t("Panduan")) }
-                OutlinedButton(onClick = { showChangelog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text(I18n.t("Changelog")) }
-            }
             if (showGuide) GuideDialog { showGuide = false }
             if (showChangelog) ChangelogDialog { showChangelog = false }
-            SupportSection()
+            if (showThemePicker) ThemePickerDialog(
+                selected = themeName,
+                onSelect = { onThemeChange(it); showThemePicker = false },
+                onDismiss = { showThemePicker = false }
+            )
 
             val folderReady = gameStatus.isNotBlank() && !gameStatus.startsWith("Gagal")
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+            Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant.copy(alpha = 0.70f), contentColor = cs.onSurface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(I18n.t("Langkah"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     StepRow(folderReady, I18n.t("1. Pilih folder game"), I18n.t("Pilih folder files di kartu Folder GTA San Andreas."))
@@ -799,7 +869,7 @@ fun Empty(
                 }
             }
 
-            if (gameStatus.startsWith("Gagal")) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+            if (gameStatus.startsWith("Gagal")) Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = cs.errorContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(I18n.t("Folder belum benar"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = cs.onErrorContainer)
@@ -808,8 +878,8 @@ fun Empty(
                 }
             }
 
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+            Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant.copy(alpha = 0.70f), contentColor = cs.onSurface)) {
                 Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Place, null, tint = cs.primary)
@@ -828,8 +898,8 @@ fun Empty(
                 }
             }
 
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+            Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant.copy(alpha = 0.70f), contentColor = cs.onSurface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(I18n.t("Pilih map"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(I18n.t("Pilih file map (.ipl) dari folder game. Dari sana Anda juga bisa mendaftarkan model dan membuat IPL baru."),
@@ -847,17 +917,8 @@ fun Empty(
                 }
             }
 
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(I18n.t("Object Tools"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(I18n.t("Ubah model OBJ + texture menjadi DFF, TXD, dan COL."),
-                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    Button(onClick = onObjTools, shape = RoundedCornerShape(14.dp)) { Text(I18n.t("Buka Object Tools")) }
-                }
-            }
-            if (recents.isEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+            if (recents.isEmpty()) Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant.copy(alpha = 0.70f), contentColor = cs.onSurface)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.List, null, tint = cs.onSurfaceVariant)
@@ -865,8 +926,8 @@ fun Empty(
                     Text(I18n.t("File yang Anda buka akan muncul di sini."), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
             }
-            if (recents.isNotEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+            if (recents.isNotEmpty()) Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant.copy(alpha = 0.70f), contentColor = cs.onSurface)) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(I18n.t("File terakhir"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -892,6 +953,8 @@ fun Empty(
             Spacer(Modifier.height(4.dp))
         }
     }
+    }
+    }
 }
 
 @Composable
@@ -903,7 +966,7 @@ fun AppHeader(
 ) {
     val cs = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
-    Surface(color = if (overlay) Color.Transparent else cs.background) {
+    Surface(color = Color.Transparent) {
         Row(
             Modifier.statusBarsPadding().height(44.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -913,7 +976,6 @@ fun AppHeader(
                 Spacer(Modifier.width(6.dp))
             }
             if (hasFile) {
-                HeaderTab("Objek", tab == 0) { onTab(0) }
                 HeaderTab("3D", tab == 1) { onTab(1) }
             } else {
                 Text("San Editor", fontWeight = FontWeight.Black, color = cs.primary)
@@ -930,9 +992,13 @@ fun AppHeader(
             }
             Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.MoreVert, "Menu")
+                    Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = Color.White)
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenu(
+                    expanded = menuOpen, onDismissRequest = { menuOpen = false },
+                    modifier = Modifier.border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
+                ) {
+                    if (hasFile) DropdownMenuItem(text = { Text(I18n.t("Daftar objek")) }, onClick = { menuOpen = false; onTab(0) })
                     if (overlay) {
                         DropdownMenuItem(text = { Text("Buka") }, onClick = { menuOpen = false; onOpen() })
                         if (hasFile) DropdownMenuItem(text = { Text(if (dirty) "Simpan \u2022" else "Simpan") }, onClick = { menuOpen = false; onSave() })
@@ -1198,6 +1264,15 @@ fun Field(label: String, v: String, mod: Modifier = Modifier, num: Boolean = tru
     OutlinedTextField(
         value = v, onValueChange = onChange, modifier = mod, label = { Text(label) },
         singleLine = true, shape = RoundedCornerShape(12.dp),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            cursorColor = MaterialTheme.colorScheme.primary,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline
+        ),
         keyboardOptions = KeyboardOptions(keyboardType = if (num) KeyboardType.Decimal else KeyboardType.Text)
     )
 }
@@ -1272,7 +1347,7 @@ private val guideSteps = listOf(
 )
 
 private val changelogItems = listOf(
-    "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL.",
+    "Object Tools: ubah OBJ + texture menjadi DFF, TXD, dan COL, dengan pratinjau 3D dan cek ID.",
     "Editor IPL dengan tampilan 3D dan inspector.",
     "Tambah model dari gta3.img ke IDE, lalu taruh objek di IPL.",
     "Pilih banyak objek, grid, kunci objek, dan tampilan atas.",
@@ -1290,7 +1365,16 @@ private val changelogItems = listOf(
     "Tambah objek: pilih model dari gambar yang bisa digulir, tanpa mengetik ID.",
     "Tombol panah kiri untuk kembali ke mode Jelajah setelah mengedit objek.",
     "Di mode Jelajah, tap objek hanya memilihnya. Tekan Edit (pensil) untuk menggesernya.",
-    "Tombol arah memakai pad bergaya D-pad. Bahasa mengikuti sistem: Indonesia atau English."
+    "Tombol arah memakai pad bergaya D-pad. Bahasa mengikuti sistem: Indonesia atau English.",
+    "Tampilan 3D diperbarui: pad keyboard, gizmo sumbu, joystick dihapus.",
+    "Tab Objek dipindah ke menu ⋮ di samping tab 3D.",
+    "Tampilan 3D dirapikan: panel kanan lebih kecil, gizmo di kiri bawah, kartu objek di tengah bawah.",
+    "Toolbar atas dirapikan: lima ikon utama, sisanya di menu ≡.",
+    "Gizmo di atas tombol kamera di kanan bawah. Kartu objek di kiri bawah.",
+    "Tampilan landscape permanen dengan sidebar di halaman awal.",
+    "Tema kaca biru di seluruh aplikasi, termasuk panel 3D.",
+    "Penskalaan UI agar tampilan sama di berbagai perangkat.",
+    "Mode Kamera dan Objek, pad arah, gizmo sumbu, dan tab Objek di menu ⋮."
 )
 
 @Composable
@@ -1420,4 +1504,96 @@ fun UpdateDialog(ctx: Context, rel: UpdateChecker.Release, onClose: () -> Unit) 
             }
         }
     )
+}
+
+/** Sidebar kiri ala aplikasi desktop: menu utama dengan gaya kaca biru. */
+@Composable
+fun HomeSidebar(onGuide: () -> Unit, onChangelog: () -> Unit, onCheckUpdate: () -> Unit, onTheme: () -> Unit, onObjTools: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.width(190.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+            .clip(shape).background(
+                Brush.linearGradient(listOf(cs.primary.copy(alpha = 0.36f), cs.surface.copy(alpha = 0.76f), cs.primary.copy(alpha = 0.30f)))
+            )
+            .border(1.dp, cs.primary.copy(alpha = 0.88f), shape)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("San Editor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black,
+            color = cs.onSurface, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 10.dp))
+        SideItem(I18n.t("Beranda"), selected = true) { }
+        SideItem("Object Tools") { onObjTools() }
+        SideItem(I18n.t("Panduan")) { onGuide() }
+        SideItem(I18n.t("Changelog")) { onChangelog() }
+        SideItem(I18n.t("Cek update")) { onCheckUpdate() }
+        SideItem("Donate") {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://saweria.co/ReyyXSA")))
+        }
+        SideItem(I18n.t("Kritik & saran")) {
+            ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:reysaputra567@gmail.com?subject=" + Uri.encode("Kritik & saran San Editor"))))
+        }
+        SideItem(I18n.t("Bahasa")) {
+            I18n.set(ctx, if (I18n.lang == "id") "en" else "id")
+        }
+        SideItem("Tema warna", onClick = onTheme)
+    }
+}
+
+@Composable
+private fun ThemePickerDialog(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    val options = listOf(
+        Triple("blue", "Biru", Color(0xFF4D9BFF)),
+        Triple("emerald", "Emerald Green", Color(0xFF55D99A)),
+        Triple("amethyst", "Amethyst Purple", Color(0xFFB994FF)),
+        Triple("amber", "Amber Orange", Color(0xFFFFB45C)),
+        Triple("rose", "Rose Pink", Color(0xFFFF86B7)),
+        Triple("teal", "Teal Cyan", Color(0xFF55D9D5))
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pilih tema Liquid Glass", color = MaterialTheme.colorScheme.onSurface) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Warna aksen diterapkan ke sidebar, tombol, border, dan highlight.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                options.forEach { (key, label, color) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(if (selected == key) color.copy(alpha = 0.18f) else Color.Transparent)
+                            .clickable { onSelect(key) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(color))
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                        if (selected == key) Text("✓", color = color, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
+        containerColor = MaterialTheme.colorScheme.surface
+    )
+}
+
+@Composable
+fun SideItem(label: String, selected: Boolean = false, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(
+                if (selected) Brush.linearGradient(listOf(cs.primary.copy(alpha = 0.88f), cs.primary.copy(alpha = 0.52f)))
+                else Brush.linearGradient(listOf(cs.primary.copy(alpha = 0.20f), cs.primary.copy(alpha = 0.12f)))
+            )
+            .border(1.dp, if (selected) cs.primary else cs.primary.copy(alpha = 0.38f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = cs.onSurface)
+    }
 }

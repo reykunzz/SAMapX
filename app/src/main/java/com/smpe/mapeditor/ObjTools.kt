@@ -25,6 +25,8 @@ class ObjSub(val mat: String) {
     val uv = ArrayList<FloatArray>()
     val tris = ArrayList<IntArray>()
     val vmap = HashMap<String, Int>()
+    // Menandai sudut yang tidak memiliki vn di OBJ agar normal dapat dihitung dari face.
+    val nrmMissing = ArrayList<Boolean>()
     /** Nama texture (basename lowercase tanpa ekstensi), null jika tidak ada. */
     var tex: String? = null
 }
@@ -54,7 +56,10 @@ object ObjParser {
             if (p.isEmpty() || p[0].isEmpty() || p[0].startsWith("#")) continue
             when (p[0]) {
                 "newmtl" -> { cur = p.getOrNull(1); if (cur != null) out[cur] = null }
-                "map_Kd" -> if (cur != null) out[cur] = p.last().replace('\\', '/').substringAfterLast('/')
+                "map_Kd" -> if (cur != null) {
+                    // Opsi MTL seperti -s/-o/-clamp dapat mendahului nama file; nama file adalah token terakhir.
+                    out[cur] = p.last().trim('"', '\'').replace('\\', '/').substringAfterLast('/')
+                }
             }
         }
         return out
@@ -103,7 +108,8 @@ object ObjParser {
                                 cur.vmap[key] = idx
                                 cur.pos.add(v[r[0]])
                                 cur.uv.add(if (r[1] >= 0) vt[r[1]] else floatArrayOf(0f, 0f))
-                                cur.nrm.add(if (r[2] >= 0) vn[r[2]] else floatArrayOf(0f, 0f, 1f))
+                                cur.nrm.add(if (r[2] >= 0) vn[r[2]] else floatArrayOf(0f, 0f, 0f))
+                                cur.nrmMissing.add(r[2] < 0)
                                 idx
                             }
                         }
@@ -168,6 +174,18 @@ object DffWriter {
 
     /** Satu Clump: satu frame (identitas), satu Geometry + Atomic per submesh. */
     fun build(subs: List<ObjSub>, name: String): ByteArray {
+        require(subs.isNotEmpty()) { "DFF tidak memiliki geometry" }
+        subs.forEachIndexed { index, sub ->
+            require(sub.pos.size in 1..65535) { "Geometry $index memiliki ${sub.pos.size} vertex; batas DFF 65535" }
+            require(sub.uv.size == sub.pos.size && sub.nrm.size == sub.pos.size) {
+                "Geometry $index: jumlah UV/normal tidak sama dengan vertex"
+            }
+            sub.tris.forEachIndexed { triIndex, tri ->
+                require(tri.size == 3 && tri.all { it in sub.pos.indices }) {
+                    "Geometry $index triangle $triIndex memiliki indeks vertex tidak valid"
+                }
+            }
+        }
         val fb = Bin.buf(4 + 56)
         fb.putInt(1)
         for (f in floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)) fb.putFloat(f)
@@ -387,14 +405,16 @@ fun splitSub(s: ObjSub): List<ObjSub> {
     if (s.pos.size <= 65535) return listOf(s)
     val out = ArrayList<ObjSub>()
     var cur = ObjSub(s.mat)
+    cur.tex = s.tex
     var map = HashMap<Int, Int>()
     fun flush() {
         if (cur.tris.isNotEmpty()) out.add(cur)
         cur = ObjSub(s.mat)
+        cur.tex = s.tex
         map = HashMap()
     }
     for (t in s.tris) {
-        val need = t.count { !map.containsKey(it) }
+        val need = t.distinct().count { !map.containsKey(it) }
         if (cur.pos.size + need > 65535) flush()
         val remapped = IntArray(3)
         for (k in 0..2) {
@@ -405,6 +425,7 @@ fun splitSub(s: ObjSub): List<ObjSub> {
                 cur.pos.add(s.pos[old])
                 cur.nrm.add(s.nrm[old])
                 cur.uv.add(s.uv[old])
+                cur.nrmMissing.add(s.nrmMissing.getOrElse(old) { false })
                 n
             }
             remapped[k] = idx
@@ -413,6 +434,62 @@ fun splitSub(s: ObjSub): List<ObjSub> {
     }
     flush()
     return out
+}
+
+/** Normalisasi nama material/tekstur untuk pencocokan otomatis yang konservatif. */
+private fun materialStem(value: String): String {
+    var s = value.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
+        .lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+    s = s.replace(Regex("(^|_)(t|tex|texture)(_|$)"), "_")
+        .replace(Regex("(_(bc|basecolor|albedo|diffuse|color|col|d|diff))+$"), "")
+        .replace(Regex("_+"), "_").trim('_')
+    return s
+}
+
+private fun matchTexture(material: String, textureKeys: Set<String>): String? {
+    if (textureKeys.isEmpty()) return null
+    val m = materialStem(material)
+    if (m.isEmpty()) return if (textureKeys.size == 1) textureKeys.first() else null
+    val scored = textureKeys.map { key ->
+        val k = materialStem(key)
+        val score = when {
+            k == m -> 1000
+            k.endsWith("_$m") || k.startsWith("${m}_") -> 100
+            k.contains("_${m}_") -> 90
+            else -> {
+                val mt = m.split('_').filter { it.length > 2 }.toSet()
+                val kt = k.split('_').filter { it.length > 2 }.toSet()
+                if (mt.isEmpty()) 0 else (mt intersect kt).size * 10
+            }
+        }
+        key to score
+    }.filter { it.second > 0 }.sortedByDescending { it.second }
+    if (scored.isEmpty()) return if (textureKeys.size == 1) textureKeys.first() else null
+    if (scored.size > 1 && scored[0].second == scored[1].second) return null
+    return scored.first().first
+}
+
+/** Hitung normal face untuk vertex yang tidak mempunyai vn pada file OBJ. */
+private fun recalculateMissingNormals(s: ObjSub) {
+    if (s.nrmMissing.none { it }) return
+    val sums = Array(s.pos.size) { FloatArray(3) }
+    for (tri in s.tris) {
+        val a = s.pos[tri[0]]; val b = s.pos[tri[1]]; val c = s.pos[tri[2]]
+        val ux = b[0] - a[0]; val uy = b[1] - a[1]; val uz = b[2] - a[2]
+        val vx = c[0] - a[0]; val vy = c[1] - a[1]; val vz = c[2] - a[2]
+        val nx = uy * vz - uz * vy
+        val ny = uz * vx - ux * vz
+        val nz = ux * vy - uy * vx
+        for (idx in tri) if (s.nrmMissing.getOrElse(idx) { false }) {
+            sums[idx][0] += nx; sums[idx][1] += ny; sums[idx][2] += nz
+        }
+    }
+    for (i in s.nrm.indices) if (s.nrmMissing.getOrElse(i) { false }) {
+        val n = sums[i]
+        val len = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+        s.nrm[i] = if (len > 1e-8f) floatArrayOf(n[0] / len, n[1] / len, n[2] / len)
+        else floatArrayOf(0f, 0f, 1f)
+    }
 }
 
 object ObjBuilder {
@@ -427,14 +504,18 @@ object ObjBuilder {
 
         val mtl: Map<String, String?> = if (mtlText != null) ObjParser.parseMtl(mtlText) else emptyMap()
         for (s in subs) {
-            val fromMtl = mtl[s.mat]?.substringBeforeLast('.')?.let { texKey(it) }
-            s.tex = fromMtl ?: if (tex.size == 1) tex.keys.first() else null
+            val declared = mtl[s.mat]?.substringBeforeLast('.')?.let { texKey(it) }
+            // Banyak OBJ hasil Blender tidak menulis map_Kd. Coba cocokkan nama material
+            // dengan nama file tekstur yang dipilih (contoh redwood.002 -> T_tiled_redwood_bc).
+            s.tex = declared?.takeIf { tex.containsKey(it) } ?: matchTexture(s.mat, tex.keys)
             val t = s.tex
-            if (t == null) log.add("Material '${s.mat}': tanpa texture")
+            if (t == null) log.add("Material '${s.mat}': tekstur tidak dapat dipetakan; pilih nama file yang sesuai")
             else if (!tex.containsKey(t)) log.add("Material '${s.mat}': texture '$t' belum dipilih, TXD tidak memuatnya")
+            else log.add("Material '${s.mat}' -> texture '$t'")
         }
 
         for (s in subs) {
+            recalculateMissingNormals(s)
             for (i in s.pos.indices) s.pos[i] = transform(s.pos[i], o)
             for (i in s.nrm.indices) s.nrm[i] = if (o.yUpToZUp) floatArrayOf(s.nrm[i][0], -s.nrm[i][2], s.nrm[i][1]) else s.nrm[i]
         }
