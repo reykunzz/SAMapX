@@ -40,7 +40,7 @@ Catatan: model impor hanya bisa dilihat dan ditempatkan di editor. Agar muncul d
 
 ## Changelog
 
-- **1.10.0**: Object Tools. Ubah model OBJ (+ MTL dan texture PNG/JPG) menjadi DFF, TXD, dan COL dari sidebar. Pratinjau 3D dengan gizmo dan cek ID yang sudah dipakai. Hasil disimpan ke folder yang dipilih.
+- **1.9.22**: Object Tools. Ubah model OBJ (+ MTL dan texture PNG/JPG) menjadi DFF, TXD, dan COL dari sidebar. Pratinjau 3D dengan gizmo dan cek ID yang sudah dipakai. Hasil disimpan ke folder yang dipilih.
 - **1.9.21**: Tampilan landscape permanen dengan sidebar, tema kaca biru, penskalaan UI, dan Inspector bertema kaca.
 - **1.9.18**: Gizmo di atas tombol kamera di kanan bawah. Kartu objek di kiri bawah.
 - **1.9.17**: Toolbar atas dirapikan. Lima ikon utama, sisanya di menu ≡.
