@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,8 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -158,8 +157,7 @@ fun ObjToolsScreen(onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
                 )
 
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = cs.surface.copy(alpha = 0.92f), border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.35f))) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(I18n.t("1. Model OBJ (wajib)"), fontWeight = FontWeight.SemiBold)
                         OutlinedButton(onClick = { pickObj.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(14.dp)) {
@@ -180,8 +178,7 @@ fun ObjToolsScreen(onClose: () -> Unit) {
                     }
                 }
 
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = cs.surface.copy(alpha = 0.92f), border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.35f))) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(I18n.t("4. Pengaturan model"), fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
@@ -220,8 +217,7 @@ fun ObjToolsScreen(onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = cs.error
                 )
 
-                if (status.isNotEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+                if (status.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = cs.surface.copy(alpha = 0.92f), border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.35f))) {
                     Text(status, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
                 }
 

@@ -332,9 +332,10 @@ object ColWriter {
         block(1, boxCount, boxBuf.array())
 
         // Vertex (terkompresi: float * 128 sebagai short)
-        val vb = Bin.buf(pos.size * 6)
-        for (p in pos) for (k in 0..2) vb.putShort(quantize(p[k]))
-        block(2, pos.size, vb.array())
+        val vertsOut = if (tris.isEmpty()) emptyList() else pos
+        val vb = Bin.buf(vertsOut.size * 6)
+        for (p in vertsOut) for (k in 0..2) vb.putShort(quantize(p[k]))
+        block(2, vertsOut.size, vb.array())
 
         // Face
         val fb = Bin.buf(tris.size * 8)
@@ -381,13 +382,48 @@ object ColWriter {
     }
 }
 
+/** Bagi submesh menjadi beberapa bagian bila vertex unik melebihi 65535 (batas geometry DFF). */
+fun splitSub(s: ObjSub): List<ObjSub> {
+    if (s.pos.size <= 65535) return listOf(s)
+    val out = ArrayList<ObjSub>()
+    var cur = ObjSub(s.mat)
+    var map = HashMap<Int, Int>()
+    fun flush() {
+        if (cur.tris.isNotEmpty()) out.add(cur)
+        cur = ObjSub(s.mat)
+        map = HashMap()
+    }
+    for (t in s.tris) {
+        val need = t.count { !map.containsKey(it) }
+        if (cur.pos.size + need > 65535) flush()
+        val remapped = IntArray(3)
+        for (k in 0..2) {
+            val old = t[k]
+            val idx = map[old] ?: run {
+                val n = cur.pos.size
+                map[old] = n
+                cur.pos.add(s.pos[old])
+                cur.nrm.add(s.nrm[old])
+                cur.uv.add(s.uv[old])
+                n
+            }
+            remapped[k] = idx
+        }
+        cur.tris.add(remapped)
+    }
+    flush()
+    return out
+}
+
 object ObjBuilder {
 
     /** Mengubah OBJ (+ MTL dan texture) menjadi DFF, TXD (opsional), dan COL (opsional). */
     fun build(objText: String, mtlText: String?, tex: Map<String, TexImg>, o: BuildOpts): BuildResult {
         val log = ArrayList<String>()
-        val subs = ObjParser.parse(objText)
-        if (subs.isEmpty()) throw IllegalArgumentException("OBJ tidak berisi face")
+        val parsed = ObjParser.parse(objText)
+        if (parsed.isEmpty()) throw IllegalArgumentException("OBJ tidak berisi face")
+        val subs = parsed.flatMap { splitSub(it) }
+        if (subs.size != parsed.size) log.add("Mesh besar dibagi menjadi ${subs.size} bagian (maks 65535 vertex per bagian)")
 
         val mtl: Map<String, String?> = if (mtlText != null) ObjParser.parseMtl(mtlText) else emptyMap()
         for (s in subs) {
@@ -396,7 +432,6 @@ object ObjBuilder {
             val t = s.tex
             if (t == null) log.add("Material '${s.mat}': tanpa texture")
             else if (!tex.containsKey(t)) log.add("Material '${s.mat}': texture '$t' belum dipilih, TXD tidak memuatnya")
-            if (s.pos.size > 65535) throw IllegalArgumentException("Material '${s.mat}' punya ${s.pos.size} vertex (maks 65535)")
         }
 
         for (s in subs) {
@@ -419,12 +454,13 @@ object ObjBuilder {
                 pos.addAll(s.pos)
                 for (t in s.tris) tris.add(intArrayOf(t[0] + base, t[1] + base, t[2] + base))
             }
-            if (pos.size > 65535) throw IllegalArgumentException("COL: vertex terlalu banyak (${pos.size})")
+            val meshOk = pos.size <= 65535
+            if (!meshOk) log.add("COL: mesh terlalu besar (${pos.size} vertex), hanya box collision yang dibuat")
             if (pos.any { abs(it[0]) > 255f || abs(it[1]) > 255f || abs(it[2]) > 255f })
                 log.add("COL: ada koordinat di atas 255 unit, akan dipotong. Kecilkan skala.")
-            col = ColWriter.build(o.name, o.modelId, pos, tris, withBox = true)
+            col = ColWriter.build(o.name, o.modelId, pos, if (meshOk) tris else emptyList(), withBox = true)
         }
-        return BuildResult(dff, txd, col, log)
+        return BuildResult(dff, txd, col, log.distinct())
     }
 
     private fun transform(p: FloatArray, o: BuildOpts): FloatArray {
