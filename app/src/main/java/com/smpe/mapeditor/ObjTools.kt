@@ -268,7 +268,7 @@ object DffWriter {
         matParts.add(Bin.chunk(0x01, matStruct))
         if (tex != null) {
             val texStruct = Bin.chunk(0x01, byteArrayOf(2, 1, 0, 0))
-            matParts.add(Bin.chunk(0x06, Bin.cat(texStruct, Bin.strChunk(tex), Bin.ext())))
+            matParts.add(Bin.chunk(0x06, Bin.cat(texStruct, Bin.strChunk(tex), Bin.strChunk(""), Bin.ext())))
         }
         matParts.add(Bin.ext())
         val matListStruct = Bin.chunk(0x01, Bin.buf(8).putInt(1).putInt(-1).array())
