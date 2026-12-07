@@ -260,7 +260,7 @@ object DffWriter {
         val matStruct = Bin.buf(28)
             .putInt(0)
             .put(255.toByte()).put(255.toByte()).put(255.toByte()).put(255.toByte())
-            .putInt(0)
+            .putInt(1)
             .putInt(if (tex != null) 1 else 0)
             .putFloat(1f).putFloat(0f).putFloat(1f)
             .array()
