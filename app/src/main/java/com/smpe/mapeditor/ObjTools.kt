@@ -96,11 +96,10 @@ object ObjParser {
                             )
                         )
                     }
-                    for (i in 1 until refs.size - 1) {
+                    for (cornerIndices in triangulate(refs, v)) {
                         val tri = IntArray(3)
-                        val corners = arrayOf(refs[0], refs[i], refs[i + 1])
                         for (k in 0..2) {
-                            val r = corners[k]
+                            val r = refs[cornerIndices[k]]
                             val key = "${r[0]}/${r[1]}/${r[2]}"
                             val existing = cur.vmap[key]
                             tri[k] = if (existing != null) existing else {
@@ -119,6 +118,108 @@ object ObjParser {
             }
         }
         return subs.values.filter { it.tris.isNotEmpty() }
+    }
+
+    /** Triangulasi polygon OBJ menggunakan Ear Clipping. */
+    private fun triangulate(
+        refs: List<IntArray>,
+        vertices: List<FloatArray>
+    ): List<IntArray> {
+        if (refs.size < 3) return emptyList()
+        if (refs.size == 3) return listOf(intArrayOf(0, 1, 2))
+
+        // Newell normal untuk menentukan sumbu proyeksi polygon.
+        var nx = 0.0
+        var ny = 0.0
+        var nz = 0.0
+
+        for (i in refs.indices) {
+            val a = vertices[refs[i][0]]
+            val b = vertices[refs[(i + 1) % refs.size][0]]
+            nx += (a[1] - b[1]) * (a[2] + b[2])
+            ny += (a[2] - b[2]) * (a[0] + b[0])
+            nz += (a[0] - b[0]) * (a[1] + b[1])
+        }
+
+        val ax = abs(nx)
+        val ay = abs(ny)
+        val az = abs(nz)
+        if (max(ax, max(ay, az)) < 1e-12) return emptyList()
+
+        val points = refs.map { ref ->
+            val p = vertices[ref[0]]
+            when {
+                ax >= ay && ax >= az -> doubleArrayOf(p[1].toDouble(), p[2].toDouble())
+                ay >= az -> doubleArrayOf(p[0].toDouble(), p[2].toDouble())
+                else -> doubleArrayOf(p[0].toDouble(), p[1].toDouble())
+            }
+        }
+
+        fun cross(a: DoubleArray, b: DoubleArray, c: DoubleArray): Double {
+            return (b[0] - a[0]) * (c[1] - a[1]) -
+                   (b[1] - a[1]) * (c[0] - a[0])
+        }
+
+        var area = 0.0
+        for (i in points.indices) {
+            val a = points[i]
+            val b = points[(i + 1) % points.size]
+            area += a[0] * b[1] - b[0] * a[1]
+        }
+
+        if (abs(area) < 1e-12) return emptyList()
+        val orientation = if (area > 0.0) 1.0 else -1.0
+        val remaining = points.indices.toMutableList()
+        val result = ArrayList<IntArray>()
+        val eps = 1e-10
+
+        fun inside(p: DoubleArray, a: DoubleArray, b: DoubleArray, c: DoubleArray): Boolean {
+            return cross(a, b, p) * orientation >= -eps &&
+                   cross(b, c, p) * orientation >= -eps &&
+                   cross(c, a, p) * orientation >= -eps
+        }
+
+        var attempts = 0
+        while (remaining.size > 3 && attempts < points.size * points.size) {
+            var clipped = false
+
+            for (i in remaining.indices) {
+                val prev = remaining[(i - 1 + remaining.size) % remaining.size]
+                val curr = remaining[i]
+                val next = remaining[(i + 1) % remaining.size]
+
+                val a = points[prev]
+                val b = points[curr]
+                val c = points[next]
+
+                if (cross(a, b, c) * orientation <= eps) continue
+
+                var containsPoint = false
+                for (other in remaining) {
+                    if (other == prev || other == curr || other == next) continue
+                    if (inside(points[other], a, b, c)) {
+                        containsPoint = true
+                        break
+                    }
+                }
+
+                if (!containsPoint) {
+                    result.add(intArrayOf(prev, curr, next))
+                    remaining.removeAt(i)
+                    clipped = true
+                    break
+                }
+            }
+
+            if (!clipped) return emptyList()
+            attempts++
+        }
+
+        if (remaining.size == 3) {
+            result.add(intArrayOf(remaining[0], remaining[1], remaining[2]))
+        }
+
+        return result
     }
 
     /** Indeks OBJ 1-based (atau negatif relatif) -> 0-based. */
