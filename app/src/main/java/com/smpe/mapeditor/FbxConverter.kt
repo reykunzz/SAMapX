@@ -183,6 +183,10 @@ object FbxConverter {
         val vtLines = ArrayList<String>()
         val vnLines = ArrayList<String>()
         val faceGroups = LinkedHashMap<String, MutableList<String>>()
+        // Deduplikasi nilai UV dan normal: tanpa ini tiap sudut polygon jadi vertex unik (~60k),
+        // sehingga geometry mendekati batas 65535 dan game bisa crash. Setelah dedup ~33k, mirip OBJ asli.
+        val vtIndex = HashMap<String, Int>()
+        val vnIndex = HashMap<String, Int>()
 
         for (g in child(objs, "Geometry")) {
             val gid = g.props[0] as Double
@@ -256,8 +260,9 @@ object FbxConverter {
                     var tok = "$v"
                     if (uv != null) {
                         val ui = if (uIdx != null) uIdx[k].toInt() else k
-                        vtLines.add("vt ${f(uv[2 * ui])} ${f(1.0 - uv[2 * ui + 1])}")
-                        tok += "/${vtLines.size}"
+                        val vtLine = "vt ${f(uv[2 * ui])} ${f(uv[2 * ui + 1])}"   // UV FBX sama dengan konvensi OBJ (tanpa flip)
+                        val vtIdx = vtIndex.getOrPut(vtLine) { vtLines.add(vtLine); vtLines.size }
+                        tok += "/$vtIdx"
                     }
                     if (nrm != null) {
                         val ni = if (nIdx != null) nIdx[k].toInt() else k
@@ -267,8 +272,9 @@ object FbxConverter {
                         val tz = M[2][0] * nx + M[2][1] * ny + M[2][2] * nz
                         nx = tx; ny = ty; nz = tz
                         val len = sqrt(nx * nx + ny * ny + nz * nz).takeIf { it > 1e-12 } ?: 1.0
-                        vnLines.add("vn ${f(nx / len)} ${f(ny / len)} ${f(nz / len)}")
-                        tok += (if (uv != null) "/" else "//") + vnLines.size
+                        val vnLine = "vn ${f(nx / len)} ${f(ny / len)} ${f(nz / len)}"
+                        val vnIdx = vnIndex.getOrPut(vnLine) { vnLines.add(vnLine); vnLines.size }
+                        tok += (if (uv != null) "/" else "//") + vnIdx
                     }
                     toks.add(tok)
                     k++
