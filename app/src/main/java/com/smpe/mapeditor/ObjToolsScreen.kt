@@ -152,11 +152,11 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
     val pickObj = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
         if (u != null) scope.launch {
             val name = nameOf(ctx, u)
-            if (name.lowercase().endsWith(".glb")) {
+            if (name.lowercase().endsWith(".glb") || name.lowercase().endsWith(".fbx")) {
                 val res = withContext(Dispatchers.IO) {
                     runCatching {
                         val bytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } ?: error("file tidak bisa dibuka")
-                        GlbConverter.convert(bytes)
+                        convertModel(name, bytes)
                     }
                 }
                 res.fold(
@@ -216,7 +216,7 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
             val text: String? = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } ?: error("file tidak bisa dibuka")
-                    if (name.lowercase().endsWith(".glb")) GlbConverter.convert(bytes).objText
+                    if (name.lowercase().endsWith(".glb") || name.lowercase().endsWith(".fbx")) convertModel(name, bytes).objText
                     else String(bytes, Charsets.UTF_8)
                 }.getOrNull()
             }
@@ -327,9 +327,9 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
 
                 Card(Modifier.fillMaxWidth().border(1.dp, cs.outline.copy(alpha = 0.72f), RoundedCornerShape(20.dp)), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(I18n.t("1. Model OBJ atau GLB (wajib)"), fontWeight = FontWeight.SemiBold)
+                        Text(I18n.t("1. Model OBJ, GLB, atau FBX (wajib)"), fontWeight = FontWeight.SemiBold)
                         OutlinedButton(onClick = { pickObj.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(14.dp)) {
-                            Text(if (objName.isEmpty()) I18n.t("Pilih file .obj / .glb") else objName)
+                            Text(if (objName.isEmpty()) I18n.t("Pilih file .obj / .glb / .fbx") else objName)
                         }
                         Text(I18n.t("2. MTL file (opsional)"), fontWeight = FontWeight.SemiBold)
                         OutlinedButton(onClick = { pickMtl.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(14.dp)) {
@@ -371,7 +371,7 @@ fun ObjToolsScreen(game: GameData?, onClose: () -> Unit) {
                         OptionRow(colFromFile, { colFromFile = it; if (it) makeCol = true }, I18n.t("COL dari file collision terpisah (tanpa kubus)"))
                         if (colFromFile) {
                             OutlinedButton(onClick = { pickColObj.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(14.dp)) {
-                                Text(if (colObjName.isEmpty()) I18n.t("Pilih file collision (.obj / .glb)") else colObjName)
+                                Text(if (colObjName.isEmpty()) I18n.t("Pilih file collision (.obj / .glb / .fbx)") else colObjName)
                             }
                             if (colObjText == null) Text(
                                 I18n.t("Pilih file collision dulu."),
@@ -553,6 +553,10 @@ private fun OptionRow(checked: Boolean, onChange: (Boolean) -> Unit, label: Stri
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+/** Konversi model ke OBJ di memori, sesuai ekstensi file. */
+private fun convertModel(name: String, bytes: ByteArray): GlbConverter.Result =
+    if (name.lowercase().endsWith(".fbx")) FbxConverter.convert(bytes) else GlbConverter.convert(bytes)
 
 /** Nama model: huruf kecil, angka, underscore, maks 22 karakter (batas COL). */
 private fun cleanName(s: String): String =

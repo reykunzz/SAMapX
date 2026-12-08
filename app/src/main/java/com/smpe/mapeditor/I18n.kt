@@ -245,6 +245,9 @@ object I18n {
         "Pilih file collision (.obj / .glb)" to "Choose collision file (.obj / .glb)",
         "Pilih file collision dulu." to "Choose the collision file first.",
         "Gagal membaca file collision." to "Failed to read the collision file.",
-        "Collision dibaca" to "Collision loaded"
+        "Collision dibaca" to "Collision loaded",
+        "1. Model OBJ, GLB, atau FBX (wajib)" to "1. OBJ, GLB, or FBX model (required)",
+        "Pilih file .obj / .glb / .fbx" to "Choose .obj / .glb / .fbx file",
+        "Pilih file collision (.obj / .glb / .fbx)" to "Choose collision file (.obj / .glb / .fbx)"
     )
 }
