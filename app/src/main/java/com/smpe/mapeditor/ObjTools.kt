@@ -327,7 +327,8 @@ object DffWriter {
         val nv = s.pos.size
         val nt = s.tris.size
         // positions | textured | normals | LIGHT (0x20, geometry ikut pencahayaan seperti DFF stok) | 1 set UV
-        val flags = 0x02 or 0x04 or 0x10 or 0x20 or (1 shl 16)
+        // positions | textured | normals | LIGHT (0x20) | MODULATE_MATERIAL_COLOR (0x40) | 1 set UV
+        val flags = 0x02 or 0x04 or 0x10 or 0x20 or 0x40 or (1 shl 16)
         val size = 16 + nv * 8 + nt * 8 + 16 + 8 + nv * 12 + nv * 12
         val b = Bin.buf(size)
         b.putInt(flags).putInt(nt).putInt(nv).putInt(1)
@@ -379,7 +380,15 @@ object DffWriter {
         val matListStruct = Bin.chunk(0x01, Bin.buf(8).putInt(1).putInt(-1).array())
         val matList = Bin.chunk(0x08, Bin.cat(matListStruct, Bin.chunk(0x07, Bin.cat(matParts))))
 
-        return Bin.cat(Bin.chunk(0x01, b.array()), matList, Bin.ext())
+        // Extension: Bin Mesh PLG (0x50E), seperti DFF stok. Layout sama dengan DragonFF write_bin_split:
+        // header (isTriStrip, jumlah mesh, total index), lalu per mesh (jumlah index, material), lalu index.
+        val nIdx = nt * 3
+        val bm = Bin.buf(12 + 8 + nIdx * 4)
+        bm.putInt(0).putInt(1).putInt(nIdx)
+        bm.putInt(nIdx).putInt(0)
+        for (t in s.tris) { bm.putInt(t[0]); bm.putInt(t[1]); bm.putInt(t[2]) }
+        val binMesh = Bin.chunk(0x50E, bm.array())
+        return Bin.cat(Bin.chunk(0x01, b.array()), matList, Bin.chunk(0x03, binMesh))
     }
 
     private fun dist(p: FloatArray, c: FloatArray): Float {
