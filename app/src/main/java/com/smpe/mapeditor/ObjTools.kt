@@ -328,12 +328,14 @@ object DffWriter {
         val nt = s.tris.size
         // positions | textured | normals | LIGHT (0x20, geometry ikut pencahayaan seperti DFF stok) | 1 set UV
         // positions | textured | normals | LIGHT (0x20) | MODULATE_MATERIAL_COLOR (0x40) | 1 set UV
-        val flags = 0x02 or 0x04 or 0x10 or 0x20 or 0x40 or (1 shl 16)
-        val size = 16 + nv * 8 + nt * 8 + 16 + 8 + nv * 12 + nv * 12
+        // + PRELIT (0x08): vertex color putih opaque, seperti DFF stok
+        val flags = 0x02 or 0x04 or 0x08 or 0x10 or 0x20 or 0x40 or (1 shl 16)
+        val size = 16 + nv * 4 + nv * 8 + nt * 8 + 16 + 8 + nv * 12 + nv * 12
         val b = Bin.buf(size)
         b.putInt(flags).putInt(nt).putInt(nv).putInt(1)
 
         // UV: V dibalik (OBJ atas-bawah, RenderWare bawah-atas)
+        for (i in 0 until nv) { val w = (-1).toByte(); b.put(w).put(w).put(w).put(w) }   // prelit RGBA putih (255)
         for (i in 0 until nv) {
             b.putFloat(s.uv[i][0])
             b.putFloat(1f - s.uv[i][1])
