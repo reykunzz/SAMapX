@@ -505,9 +505,12 @@ object ColWriter {
     }
 }
 
-/** Bagi submesh menjadi beberapa bagian bila vertex unik melebihi 65535 (batas geometry DFF). */
+/** Batas vertex per geometry. Di bawah ~21k sudah terbukti aman di game (geometry OBJ yang berjalan). */
+const val MAX_VERTS_PER_GEO = 20000
+
+/** Bagi submesh menjadi beberapa bagian bila vertex unik melebihi MAX_VERTS_PER_GEO. */
 fun splitSub(s: ObjSub): List<ObjSub> {
-    if (s.pos.size <= 65535) return listOf(s)
+    if (s.pos.size <= MAX_VERTS_PER_GEO) return listOf(s)
     val out = ArrayList<ObjSub>()
     var cur = ObjSub(s.mat)
     cur.tex = s.tex
@@ -520,7 +523,7 @@ fun splitSub(s: ObjSub): List<ObjSub> {
     }
     for (t in s.tris) {
         val need = t.distinct().count { !map.containsKey(it) }
-        if (cur.pos.size + need > 65535) flush()
+        if (cur.pos.size + need > MAX_VERTS_PER_GEO) flush()
         val remapped = IntArray(3)
         for (k in 0..2) {
             val old = t[k]
@@ -605,7 +608,7 @@ object ObjBuilder {
         val parsed = ObjParser.parse(objText)
         if (parsed.isEmpty()) throw IllegalArgumentException("OBJ tidak berisi face")
         val subs = parsed.flatMap { splitSub(it) }
-        if (subs.size != parsed.size) log.add("Mesh besar dibagi menjadi ${subs.size} bagian (maks 65535 vertex per bagian)")
+        if (subs.size != parsed.size) log.add("Mesh besar dibagi menjadi ${subs.size} bagian (maks $MAX_VERTS_PER_GEO vertex per bagian)")
 
         val mtl: Map<String, String?> = if (mtlText != null) ObjParser.parseMtl(mtlText) else emptyMap()
         for (s in subs) {
