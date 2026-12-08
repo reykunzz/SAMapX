@@ -202,7 +202,9 @@ object FbxConverter {
                 pp["Lcl Scaling"]?.takeIf { it.size >= 3 }?.let { S = it }
                 pp["Lcl Translation"]?.takeIf { it.size >= 3 }?.let { T = it }
             }
-            val sc = S.map { if (kotlin.math.abs(it - 100.0) < 1e-6) { log.add("Scaling 100 dibagi 100 (satuan cm FBX)"); 0.01 } else it }
+            // Skala 100 (satuan cm FBX) berarti vertex sudah dalam unit yang benar: dianggap 1.0, sama dengan
+            // hasil yang sudah diverifikasi di fbx2obj.py. Nilai lain dipakai apa adanya.
+            val sc = S.map { if (kotlin.math.abs(it - 100.0) < 1e-6) { log.add("Skala FBX 100 dianggap satuan cm (vertex tidak diubah)"); 1.0 } else it }
 
             // polygon: indeks terakhir dalam polygon ditandai negatif (~idx)
             val polys = ArrayList<IntArray>()
