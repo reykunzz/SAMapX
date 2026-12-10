@@ -173,14 +173,30 @@ class GlScene(private val game: GameData) : GLSurfaceView.Renderer {
     private fun floatBuf(a: FloatArray): FloatBuffer { val b = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer(); b.put(a); b.position(0); return b }
     private fun shortBuf(a: ShortArray): ShortBuffer { val b = ByteBuffer.allocateDirect(a.size * 2).order(ByteOrder.nativeOrder()).asShortBuffer(); b.put(a); b.position(0); return b }
 
+    /** Nearest-neighbor downscale: sisi terpanjang maksimal [maxSide]. */
+    private fun shrinkTex(w: Int, h: Int, src: ByteArray, maxSide: Int): Triple<Int, Int, ByteArray> {
+        if (w <= maxSide && h <= maxSide) return Triple(w, h, src)
+        val s = maxOf(w, h).toFloat() / maxSide
+        val nw = maxOf(1, (w / s).toInt()); val nh = maxOf(1, (h / s).toInt())
+        val out = ByteArray(nw * nh * 4)
+        for (y in 0 until nh) for (x in 0 until nw) {
+            val sx = minOf(w - 1, (x * s).toInt()); val sy = minOf(h - 1, (y * s).toInt())
+            val si = (sy * w + sx) * 4; val di = (y * nw + x) * 4
+            for (k in 0..3) out[di + k] = src[si + k]
+        }
+        return Triple(nw, nh, out)
+    }
+
     private fun texId(t: TexData?): Int {
         if (t == null) return 0
         texIds[t.key]?.let { return it }
         val ids = IntArray(1); GLES20.glGenTextures(1, ids, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
-        val bb = ByteBuffer.allocateDirect(t.rgba.size); bb.put(t.rgba); bb.position(0)
-        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, t.w, t.h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bb)
-        val pot = (t.w and (t.w - 1)) == 0 && (t.h and (t.h - 1)) == 0
+        // Texture dikecilkan ke maks 256 px untuk tampilan editor, supaya memori GPU/native tidak habis.
+        val (tw, th, trgba) = shrinkTex(t.w, t.h, t.rgba, 256)
+        val bb = ByteBuffer.allocateDirect(trgba.size); bb.put(trgba); bb.position(0)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, tw, th, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bb)
+        val pot = (tw and (tw - 1)) == 0 && (th and (th - 1)) == 0
         if (pot) {
             GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
@@ -257,7 +273,7 @@ class GlScene(private val game: GameData) : GLSurfaceView.Renderer {
     override fun onDrawFrame(unused: GL10?) {
         GLES20.glClearColor(0.043f, 0.059f, 0.051f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-        if (models.size > 900 || texIds.size > 1500) purge()
+        if (models.size > 400 || texIds.size > 300) purge()
         var up = 0
         while (up < 3) { val r = ready.poll() ?: break; models[r.first] = r.second?.let { upload(it, r.first) }; up++ }
 
