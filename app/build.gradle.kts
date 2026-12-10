@@ -12,8 +12,8 @@ android {
         applicationId = "com.smpe.mapeditor"
         minSdk = 24
         targetSdk = 34
-        versionCode = 63
-        versionName = "1.9.22"
+        versionCode = 64
+        versionName = "1.9.23"
     }
     buildTypes {
         release {
